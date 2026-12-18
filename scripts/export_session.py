@@ -6,6 +6,8 @@ Copies every *.jsonl of the project (main sessions and subagents) and redacts, b
   - Anthropic API keys (sk-ant-...)
   - every non-empty value from the repo's .env (matched literally, read at runtime: never written here)
   - email addresses (except the commit trailer noreply@anthropic.com)
+  - the client's assignment text (docs/ASSIGNMENT.md, gitignored): the full text, and every longer line of it that is
+    not already in PLAN.md or README.md, whitespace-insensitive -> "[client assignment text, not committed]"
 Redaction works on parsed JSON string values, so every line stays valid JSON. Prints what was redacted, per file and category.
 Re-run before submission: the current session keeps growing.
 """
@@ -23,6 +25,7 @@ OUT = ROOT / "session" / "claude-code"
 KEY = re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}")
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 EMAIL_KEEP = {"noreply@anthropic.com"}
+ASSIGNMENT_PLACEHOLDER = "[client assignment text, not committed]"
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 
 
@@ -51,7 +54,30 @@ def env_values() -> dict[str, str]:
     return out
 
 
+def assignment_patterns() -> list[re.Pattern[str]]:
+    """Full assignment text first, then its longer lines not already public in PLAN.md / README.md."""
+    path = ROOT / "docs" / "ASSIGNMENT.md"
+    if not path.exists():
+        return []
+    text = path.read_text(encoding="utf-8")
+    public = " ".join((ROOT / f).read_text(encoding="utf-8") for f in ("PLAN.md", "README.md"))
+    public = " ".join(public.split())
+
+    def loose(t: str) -> re.Pattern[str]:
+        return re.compile(r"\s+".join(re.escape(w) for w in t.split()))
+
+    lines = [l.strip() for l in text.splitlines() if len(l.strip()) >= 25 and " ".join(l.split()) not in public]
+    return [loose(text)] + [loose(l) for l in sorted(lines, key=len, reverse=True)]
+
+
+ASSIGNMENT = assignment_patterns()
+
+
 def redact(text: str, env: dict[str, str], counts: Counter) -> str:
+    for i, pattern in enumerate(ASSIGNMENT):
+        text, n = pattern.subn(ASSIGNMENT_PLACEHOLDER, text)
+        if n:
+            counts["assignment text (full)" if i == 0 else "assignment text (line)"] += n
     for name, value in env.items():
         n = text.count(value)
         if n:

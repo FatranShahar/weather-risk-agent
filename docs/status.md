@@ -1,6 +1,6 @@
 # Weather Risk Intelligence Agent: status review
 
-Generated 2026-12-18 19:51 (Asia/Jerusalem) from the repo at HEAD `84633ba`. Working tree: has changes: M CLAUDE.md;  M DECISIONS.md;  M README.md;  M docs/status.html;  M docs/status.md;  M scripts/gen_status.py; ?? docs/ARCHITECTURE.md; ?? scripts/export_session.py; ?? session/. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
+Generated 2026-12-18 22:20 (Asia/Jerusalem) from the repo at HEAD `10c3fd0`. Working tree: has changes: M scripts/export_session.py;  M scripts/gen_status.py; ?? session/claude-code/claude-session-web.txt; ?? session/claude-code/fe562117-143b-4f67-8823-e16e031b91a2.jsonl; ?? session/claude-code/fe562117-143b-4f67-8823-e16e031b91a2.md. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
 
 ## 1. Time
 
@@ -8,10 +8,10 @@ Generated 2026-12-18 19:51 (Asia/Jerusalem) from the repo at HEAD `84633ba`. Wor
 |---|---|
 | Start | 2026-12-18 10:00 Asia/Jerusalem (given) |
 | Deadline | 2026-12-19 10:00 Asia/Jerusalem (start + 24h) |
-| Now | 2026-12-18 19:51 |
-| Elapsed | 9h 51m (41% of 24h) |
-| Remaining | 14h 08m |
-| Last commit | 84633ba at 2026-12-18 19:28 (0h 23m ago) |
+| Now | 2026-12-18 22:20 |
+| Elapsed | 12h 20m (51% of 24h) |
+| Remaining | 11h 39m |
+| Last commit | 10c3fd0 at 2026-12-18 19:52 (2h 27m ago) |
 
 ### Commit timeline (git log)
 
@@ -27,6 +27,7 @@ Generated 2026-12-18 19:51 (Asia/Jerusalem) from the repo at HEAD `84633ba`. Wor
 | 8eba085 | 2026-12-18 19:08 | loop guard for repeated tool calls (+ probe findings) | 0h 03m |
 | 90b7425 | 2026-12-18 19:17 | forced final answer on repeat + hub list in prompt | 0h 09m |
 | 84633ba | 2026-12-18 19:28 | step 8: frontend + health + run.ps1 + cross-turn grounding | 0h 10m |
+| 10c3fd0 | 2026-12-18 19:52 | step 9: README, ARCHITECTURE, session export | 0h 24m |
 
 The first interval is measured from the 10:00 start. Work before the first commit (planning, scaffold, NRI download) is not visible in git.
 
@@ -45,7 +46,7 @@ The first interval is measured from the 10:00 start. Work before the first commi
 | 6 | Q2, Q4, follow-ups (conversation history per session). Folded into steps 4, 5 and 7 (tools + loop in 4, follow | folded into 4, 5, 7 | — | Q2 passes live; Q4 fails live (see Gaps) |
 | 7 | Evals runner. | done | 71d168b | mock: 8/8 cases passed, 30/30 checks passed / live: 8/8 cases passed, 30/30 checks passed |
 | 8 | Frontend wired to `/chat`: example questions (Q1–Q4), New chat, full history per request, structured details p | done | 84633ba | App.tsx: title, 4 example questions, New chat, structured details (type, hubs, tools, assumptions, caveats), header mode from GET /api/health; `npm run build` not run by the generator; visual check: unverified |
-| 9 | README + ARCHITECTURE.md + session export. | partial | pending (this commit) | session/planning-chat/ empty (claude.ai planning chat, added by the user) |
+| 9 | README + ARCHITECTURE.md + session export. | partial | 10c3fd0 | session/planning-chat/ empty (claude.ai planning chat, added by the user) |
 | 10 | If time: NWS alerts + scheduled refresh + score-change alert → deploy. | not started | — | server/src/app/ingest/nws.py exists: False; nws_alerts rows: 0; refresh_runs rows: 3 |
 
 Test counts per commit are `def test_` functions in server/tests at that commit (git grep), not collected pytest items: parametrized tests count once.
@@ -54,7 +55,7 @@ Test counts per commit are `def test_` functions in server/tests at that commit 
 
 ```text
 $ cd server; uv run pytest -q
-82 passed in 3.42s
+82 passed in 5.82s
 ```
 
 ### Latest mock eval
@@ -1103,6 +1104,7 @@ weather-risk-agent/
 ├── session/
 │   ├── claude-code/
 │   │   ├── fe562117-143b-4f67-8823-e16e031b91a2/
+│   │   ├── claude-session-web.txt
 │   │   ├── fe562117-143b-4f67-8823-e16e031b91a2.jsonl
 │   │   └── fe562117-143b-4f67-8823-e16e031b91a2.md
 │   └── README.md
@@ -1134,23 +1136,23 @@ Effort figures are estimates by the reviewer, not measured. The assignment text 
 
 ### Assignment checklist (docs/ASSIGNMENT.md)
 
-Each item is a line of docs/ASSIGNMENT.md (the generator checks the text is still there); status comes from repo facts collected above.
+Items paraphrase docs/ASSIGNMENT.md (gitignored client text, not copied here); status comes from repo facts collected above.
 
 | assignment item | status | evidence |
 |---|---|---|
-| Use public APIs to gather weather and hazard data | done | FEMA NRI (nri_county 22624 rows) + Open-Meteo archive (daily_weather 4380 rows); NWS not ingested |
-| Rank or compare hubs based on your defined logic or KPI | done | rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles) |
-| Explain its reasoning clearly | done | get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: True |
-| Support conversational follow-up questions | done | stateless: client sends history; live follow-up cases: followup_chicago_after_q1=True, followup_freezing_after_q3=True |
-| Include some deterministic scoring or ranking logic | done | scoring.py (pure functions) + tests; pytest: 82 passed in 3.42s |
-| Include a chat interface to talk with the agent | done | App.tsx adapted |
-| (voice is a bonus) | not started | out of scope in PLAN.md |
-| Bonus: a scheduled or webhook-triggered alert when a hub's risk score changes | not started | hub_scores 0 rows; no scheduler |
-| Expose the agent through an API that the chat interface uses | done | POST /api/chat probed: 200, 400, 400, 502, 500 |
-| Enforce a structured output format (JSON schema) between the LLM and your code | done | output_config.format = AgentAnswer schema + Pydantic re-validation |
-| Include a small evaluation set and a way to run it | done | evals/cases.yaml + evals/run_evals.py --mode mock\|live; mock: 8/8 cases passed, 30/30 checks passed; live: 8/8 cases passed, 30/30 checks passed |
-| Clearly communicate assumptions, uncertainty and scoping | done | AgentAnswer assumptions/caveats per answer; README sections Assumptions, Out of scope, Limitations: present |
-| Source code, with instructions to run it | done | README “How to run”: present; run.ps1: True |
-| Deploying it to a URL is preferred, but not mandatory | not started | no deploy config |
-| Short design/architecture document | done | docs/ARCHITECTURE.md: System architecture: yes, Repository structure: yes, Data storage choice: yes |
-| The full session with the AI agent you worked with | partial | session/claude-code: 1 transcript(s); session/planning-chat: 0 file(s) (mandatory) |
+| Public weather + hazard data | done | FEMA NRI (nri_county 22624 rows) + Open-Meteo archive (daily_weather 4380 rows); NWS not ingested |
+| Ranking / comparison KPI | done | rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles) |
+| Explains its reasoning | done | get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: True |
+| Conversational follow-ups | done | stateless: client sends history; live follow-up cases: followup_chicago_after_q1=True, followup_freezing_after_q3=True |
+| Deterministic scoring | done | scoring.py (pure functions) + tests; pytest: 82 passed in 5.82s |
+| Chat interface | done | App.tsx adapted |
+| Bonus: voice | not started | out of scope in PLAN.md |
+| Bonus: alert on score change | not started | hub_scores 0 rows; no scheduler |
+| Agent exposed via API | done | POST /api/chat probed: 200, 400, 400, 502, 500 |
+| Structured output (JSON schema) | done | output_config.format = AgentAnswer schema + Pydantic re-validation |
+| Eval set + runner | done | evals/cases.yaml + evals/run_evals.py --mode mock\|live; mock: 8/8 cases passed, 30/30 checks passed; live: 8/8 cases passed, 30/30 checks passed |
+| Assumptions, uncertainty, scope | done | AgentAnswer assumptions/caveats per answer; README sections Assumptions, Out of scope, Limitations: present |
+| Source + run instructions | done | README “How to run”: present; run.ps1: True |
+| Deploy to a URL (optional) | not started | no deploy config |
+| Design / architecture doc | done | docs/ARCHITECTURE.md: System architecture: yes, Repository structure: yes, Data storage choice: yes |
+| Full AI session log (mandatory) | partial | session/claude-code: 1 transcript(s); session/planning-chat: 0 file(s) (mandatory) |

@@ -428,42 +428,43 @@ claude_src = (ROOT / "server/src/app/chat/claude_client.py").read_text(encoding=
 case_ok = {m: {c["id"]: c["passed"] for c in e[1]["cases"]} for m, e in evals.items() if e}
 live_ok = case_ok.get("live", {})
 session_files = len(list((ROOT / "session").iterdir()))
-CHECKS = [  # (text that must appear in ASSIGNMENT.md, status, evidence)
-    ("Use public APIs to gather weather and hazard data", "done" if counts.get("nri_county") and counts.get("daily_weather") else "partial",
+CHECKS = [  # ((keyword in ASSIGNMENT.md, our label), status, evidence)
+    (("public APIs", "Public weather + hazard data"), "done" if counts.get("nri_county") and counts.get("daily_weather") else "partial",
      f"FEMA NRI (nri_county {counts.get('nri_county')} rows) + Open-Meteo archive (daily_weather {counts.get('daily_weather')} rows); NWS not ingested"),
-    ("Rank or compare hubs based on your defined logic or KPI", "done", "rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles)"),
-    ("Explain its reasoning clearly", "done" if live_ok.get("q4_dallas_why") else "partial",
+    (("Rank or compare", "Ranking / comparison KPI"), "done", "rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles)"),
+    (("reasoning", "Explains its reasoning"), "done" if live_ok.get("q4_dallas_why") else "partial",
      f"get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: {live_ok.get('q4_dallas_why', UNV)}"),
-    ("Support conversational follow-up questions", "done" if live_ok.get("followup_chicago_after_q1") and live_ok.get("followup_freezing_after_q3") else "partial",
+    (("follow-up", "Conversational follow-ups"), "done" if live_ok.get("followup_chicago_after_q1") and live_ok.get("followup_freezing_after_q3") else "partial",
      "stateless: client sends history; live follow-up cases: " + ", ".join(f"{k}={v}" for k, v in live_ok.items() if k.startswith("followup"))),
-    ("Include some deterministic scoring or ranking logic", "done", f"scoring.py (pure functions) + tests; pytest: {pytest_line}"),
-    ("Include a chat interface to talk with the agent", "partial" if template_ui else "done",
+    (("deterministic", "Deterministic scoring"), "done", f"scoring.py (pure functions) + tests; pytest: {pytest_line}"),
+    (("chat interface", "Chat interface"), "partial" if template_ui else "done",
      "client/src/App.tsx is the unmodified template (shows reply only)" if template_ui else "App.tsx adapted"),
-    ("(voice is a bonus)", "not started", "out of scope in PLAN.md"),
-    ("Bonus: a scheduled or webhook-triggered alert when a hub's risk score changes", "not started",
+    (("voice", "Bonus: voice"), "not started", "out of scope in PLAN.md"),
+    (("alert", "Bonus: alert on score change"), "not started",
      f"hub_scores {counts.get('hub_scores')} rows; no scheduler"),
-    ("Expose the agent through an API that the chat interface uses", "done", "POST /api/chat probed: " + ", ".join(str(p[1]) for p in probes)),
-    ("Enforce a structured output format (JSON schema) between the LLM and your code",
+    (("API that the chat", "Agent exposed via API"), "done", "POST /api/chat probed: " + ", ".join(str(p[1]) for p in probes)),
+    (("JSON schema", "Structured output (JSON schema)"),
      "done" if "output_config=OUTPUT_FORMAT" in claude_src else UNV, "output_config.format = AgentAnswer schema + Pydantic re-validation"),
-    ("Include a small evaluation set and a way to run it", "done", "evals/cases.yaml + evals/run_evals.py --mode mock|live; "
+    (("evaluation set", "Eval set + runner"), "done", "evals/cases.yaml + evals/run_evals.py --mode mock|live; "
      + "; ".join(e[1]["summary"] for e in evals.values() if e)),
-    ("Clearly communicate assumptions, uncertainty and scoping",
+    (("assumptions", "Assumptions, uncertainty, scope"),
      "done" if not {"Assumptions", "Out of scope", "Limitations"} & set(readme_missing) else "partial",
      "AgentAnswer assumptions/caveats per answer; README sections Assumptions, Out of scope, Limitations: "
      + ("present" if not {"Assumptions", "Out of scope", "Limitations"} & set(readme_missing) else "missing")),
-    ("Source code, with instructions to run it", "done" if "How to run" not in readme_missing and (ROOT / "run.ps1").exists() else "partial",
+    (("instructions to run", "Source + run instructions"), "done" if "How to run" not in readme_missing and (ROOT / "run.ps1").exists() else "partial",
      f"README “How to run”: {'present' if 'How to run' not in readme_missing else 'missing'}; run.ps1: {(ROOT / 'run.ps1').exists()}"),
-    ("Deploying it to a URL is preferred, but not mandatory", "not started", "no deploy config"),
-    ("Short design/architecture document", "done" if arch_exists else "not started",
+    (("URL", "Deploy to a URL (optional)"), "not started", "no deploy config"),
+    (("architecture document", "Design / architecture doc"), "done" if arch_exists else "not started",
      "docs/ARCHITECTURE.md: " + (", ".join(f"{k}: {'yes' if k.lower() in arch_text.lower() else 'NO'}"
                                           for k in ("System architecture", "Repository structure", "Data storage choice"))
                                 if arch_exists else "missing")),
-    ("The full session with the AI agent you worked with",
+    (("full session", "Full AI session log (mandatory)"),
      "done" if session_cc and planning_chat else ("partial" if session_cc or planning_chat else "not started"),
      f"session/claude-code: {len(session_cc)} transcript(s); session/planning-chat: {len(planning_chat)} file(s) (mandatory)"),
 ]
-assignment_rows = [[text, st if text in assignment else "item not found in ASSIGNMENT.md", ev]
-                   for text, st, ev in CHECKS] if assignment else []
+# labels are our own wording; the keyword only checks the item is still in docs/ASSIGNMENT.md (client text, never copied)
+assignment_rows = [[label, st if key.lower() in assignment.lower() else "item not found in ASSIGNMENT.md", ev]
+                   for (key, label), st, ev in CHECKS] if assignment else []
 live = evals["live"][1] if evals["live"] else None
 live_fail = [c for c in live["cases"] if not c["passed"]] if live else []
 live_repeats = sum(x.get('repeat', False) for c in live['cases'] for t in c['turns'] for x in t['trace']) if live else UNV
@@ -510,8 +511,8 @@ for i, g in enumerate(gaps, 1):
 T(["#", "gap", "detail", "estimated effort"], gaps)
 H(3, "Assignment checklist (docs/ASSIGNMENT.md)")
 if assignment_rows:
-    P("Each item is a line of docs/ASSIGNMENT.md (the generator checks the text is still there); status comes "
-      "from repo facts collected above.")
+    P("Items paraphrase docs/ASSIGNMENT.md (gitignored client text, not copied here); status comes from repo facts "
+      "collected above.")
     T(["assignment item", "status", "evidence"], assignment_rows)
 else:
     P("docs/ASSIGNMENT.md not found: assignment items are unverified.")

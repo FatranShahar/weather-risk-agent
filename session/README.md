@@ -25,6 +25,7 @@ The full record of building this project with AI agents, as the assignment requi
 - **API keys:** Anthropic keys (`sk-ant-...`) → `[REDACTED sk-ant key]`.
 - **`.env` values:** every non-empty value in the local `.env`, matched literally → `[REDACTED .env <NAME>]`.
 - **Email addresses:** → `[REDACTED email]`, except the commit trailer `noreply@anthropic.com`.
+- **Client assignment text:** the client's assignment text (kept locally in the gitignored `docs/ASSIGNMENT.md`) → `[client assignment text, not committed]`. This covers the full text, and every longer line of it that isn't already in PLAN.md or README.md, matched regardless of whitespace.
 
 Redaction runs on the parsed JSON values, so every line stays valid JSON. The script reads the values to redact at runtime, so no secret is written into the repository. A separate scan of `session/` after export found no remaining keys, `.env` values or email addresses.
 
