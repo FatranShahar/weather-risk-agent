@@ -1,0 +1,132 @@
+# PLAN — Weather Risk Intelligence Agent
+
+Source of truth for scope and decisions. Anything not here is out of scope until this file changes.
+
+## Problem
+Logistics company with regional distribution hubs across the US. Analysts choose a few hubs per year for resilience investment. The agent helps them see which hubs are most exposed to weather disruption, and why.
+
+## Acceptance questions (= eval seed)
+1. Which hubs in the Midwest are most exposed to winter disruption?
+2. Compare Miami and Houston in terms of hurricane and flood exposure.
+3. What percentage of days in Denver last year had snowfall? ("last year" = 2025)
+4. Why is the Dallas hub's weather disruption risk high?
+
+## Assumptions
+- Hub list is not given → mock of ~12 hubs in `data/hubs.json`. Each hub is mapped manually to one county FIPS.
+- Score = **long-term structural exposure** (investment horizon), not a short-term forecast.
+- Score is a **prioritization indicator**, not a probability of damage or loss.
+- "Midwest" = US Census Midwest region (IL, IN, MI, OH, WI, IA, KS, MN, MO, NE, ND, SD).
+- Hub exposure = exposure of its county.
+
+## Data sources
+| Source | Use | MVP | Refresh |
+|---|---|---|---|
+| FEMA National Risk Index v1.20 (county CSV) | Hazard annualized frequency per county → score | Yes | One-time seed |
+| Open-Meteo Archive API | Daily observations (snowfall etc.) for `get_weather_stat` | Yes | On demand + cache |
+| NWS api.weather.gov alerts | Current alert level, alert bonus | If time | Daily / on demand |
+| OpenFEMA Disaster Declarations v2 | Empirical history | No (Next steps) | — |
+
+Notes: NWS requires a `User-Agent` header. FIPS is stored as a 5-char string (leading zero). Verify NRI column names against the v1.20 data dictionary.
+
+## KPI (deterministic)
+Per hazard group, 0–100, using **national percentile rank across all US counties** (computed in our code from the full NRI CSV):
+```
+winter    = mean(pctl(WNTW_AFREQ), pctl(ISTM_AFREQ), pctl(CWAV_AFREQ))
+hurricane = pctl(HRCN_AFREQ)
+flood     = max(pctl(IFLD_AFREQ), pctl(CFLD_AFREQ))
+tornado   = pctl(TRND_AFREQ)
+composite = max(groups)          # invest against the biggest threat
+dominant_hazard = argmax(groups) # ties broken by fixed order in config
+completeness = available_groups / total_groups
+```
+- Annualized frequency, not EAL: EAL scales with building value, while frequency is closer to operational disruption.
+- National percentile, not min-max over hubs: absolute and stable, and it doesn't shift when hubs are added.
+- `max`, not a weighted mean: a single extreme hazard is not diluted, and no weights need defending.
+- Missing group → excluded, `data_status="missing"`. If completeness < 1, composite is a **lower bound** and must be stated as one. Missing data is never 0.
+- Open-Meteo does **not** feed the score. It is evidence/statistics only, so all groups use one consistent method.
+
+## Architecture
+```
+External APIs ──> ingest (CLI / scheduled) ──> SQLite
+                                                │
+React chat UI ──> FastAPI /chat ──> Agent loop ──> Tools (Python fns) ──> services/scoring ──> SQLite
+                                     │   ▲
+                                     ▼   │
+                                  Anthropic API (tool use, forced final `submit_answer`)
+```
+- The agent never calls external APIs, never writes SQL, never computes numbers. It only calls the tools below.
+- Every number in an answer comes from a tool result.
+- No router/classifier: the tool-use loop is the router.
+- Mock LLM mode when `ANTHROPIC_API_KEY` is absent (deterministic, for evals/demo).
+
+## Stack
+Python 3.12+, FastAPI, Pydantic v2, httpx, sqlite3, anthropic SDK, pytest. Frontend: React/Vite/TS reused from `fde-template`.
+Pydantic models are the single source of truth: tool input schemas, validation and the LLM output schema.
+
+## Storage — SQLite
+Sources are flat/tabular, queries are FIPS joins and aggregates, single user, zero setup, runs anywhere in the interview. No vector DB: there is no unstructured text to retrieve.
+```
+hubs(hub_id, name, city, state, county_fips, lat, lon, region, criticality)
+nri_county(county_fips, state, county_name, hazard_code, afreq, pctl)   -- long format
+daily_weather(hub_id, date, snowfall_cm, precip_mm, tmin_c, tmax_c)     -- cache
+nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)
+hub_scores(hub_id, computed_at, composite, dominant_hazard, completeness, components_json)
+refresh_runs(source, started_at, finished_at, status, rows)
+```
+
+## Schemas (Pydantic, sketch)
+```
+HazardGroup = Literal["winter","hurricane","flood","tornado"]
+DataStatus  = Literal["ok","missing","stale"]
+
+Hub: hub_id, name, city, state, county_fips, lat, lon, region, criticality
+HazardScore: group, score: float|None, inputs: dict[str,float|None], data_status
+HubRisk: hub: Hub, hazards: list[HazardScore], composite, dominant_hazard, completeness, computed_at
+
+Tools:
+list_hubs(region: str|None) -> list[Hub]
+rank_hubs(region: str|None, hazard: HazardGroup|None, top_n: int=5) -> list[HubRisk] (sorted)
+compare_hubs(hub_ids: list[str] (2..5), hazards: list[HazardGroup]|None) -> list[HubRisk]
+get_hub_risk(hub_id: str) -> HubRisk
+get_weather_stat(hub_id: str, metric: Literal["snow_days_pct","freeze_days_pct","heavy_precip_days_pct"], year: int) -> {value, numerator, denominator, missing_days, source}
+
+AgentAnswer (forced final tool `submit_answer`):
+answer: str
+question_type: Literal["rank","compare","stat","explain","out_of_scope"]
+hubs_referenced: list[str]
+tools_used: list[str]
+assumptions: list[str]
+caveats: list[str]
+```
+Unknown hub / city → tool returns a structured error, and the agent says so. It does not guess.
+
+## Build order (backend first, vertical slice first)
+0. **API smoke test**: NRI CSV download + columns, Open-Meteo Denver 2025, NWS alerts with User-Agent.
+1. hubs.json + SQLite schema + NRI ingest + percentile computation.
+2. scoring.py + unit tests (incl. missing data, ties).
+3. Tools + tests without the LLM.
+4. Agent loop + `submit_answer` → vertical slice: Q1 end-to-end.
+5. Open-Meteo ingest + `get_weather_stat` → Q3.
+6. Q2, Q4, follow-ups (conversation history per session).
+7. Evals runner.
+8. Frontend wired to `/chat`.
+9. README + ARCHITECTURE.md + session export.
+10. If time: NWS alerts + scheduled refresh + score-change alert → deploy.
+
+## Eval set (`evals/cases.yaml`)
+- Deterministic (no LLM): scoring math, percentile, max/argmax, ties, missing group → completeness < 1 and not 0.
+- Agent (mock + live): the 4 acceptance questions → expected tool(s), expected hubs in top results, numbers equal tool output.
+- Follow-up: "And what about Chicago?" after Q1.
+- Out of scope: "Where should I build a new hub?" → `out_of_scope` + explanation.
+- Unknown hub: "Risk for Boise hub?" → no fabrication.
+
+## Out of scope
+Voice; OpenFEMA; site selection for new hubs; forecasts / short-term operations; precautions / RAG; criticality in the score (stored, not scored); auth; weight calibration.
+
+## Next steps (README)
+Calibrate with client downtime/cost data; OpenFEMA empirical layer; `score_location(county_fips)` for site candidates; tract-level NRI; forecast layer.
+
+## Process
+- `DECISIONS.md`: one line per decision (what was proposed, what was chosen, why).
+- Commit per build step.
+- Session logs: Claude Code transcripts + export of the claude.ai planning chat → `session/`.
