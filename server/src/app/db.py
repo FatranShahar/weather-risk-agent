@@ -29,13 +29,12 @@ CREATE TABLE IF NOT EXISTS nri_county (
     pctl        REAL,           -- NULL when status = 'missing'; full precision (tools floor to 1 decimal)
     PRIMARY KEY (county_fips, hazard_code)
 );
-CREATE TABLE IF NOT EXISTS daily_weather (
+CREATE TABLE IF NOT EXISTS daily_weather (   -- Open-Meteo archive cache; NULL = missing, never 0
     hub_id      TEXT NOT NULL,
-    date        TEXT NOT NULL,
+    date        TEXT NOT NULL,  -- local date at the hub (timezone=auto)
     snowfall_cm REAL,
-    precip_mm   REAL,
     tmin_c      REAL,
-    tmax_c      REAL,
+    fetched_at  TEXT NOT NULL,
     PRIMARY KEY (hub_id, date)
 );
 CREATE TABLE IF NOT EXISTS nws_alerts (

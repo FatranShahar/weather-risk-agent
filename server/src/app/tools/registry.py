@@ -7,12 +7,14 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.models import ToolErrorBody
-from app.tools import compare_hubs, get_hub_risk, list_hubs, rank_hubs
+from app.tools import compare_hubs, get_hub_risk, get_weather_stat, list_hubs, rank_hubs
 from app.tools.base import Tool, ToolError
 
 log = logging.getLogger(__name__)
 
-TOOLS: dict[str, Tool] = {t.name: t for t in (list_hubs.TOOL, rank_hubs.TOOL, compare_hubs.TOOL, get_hub_risk.TOOL)}
+TOOLS: dict[str, Tool] = {
+    t.name: t for t in (list_hubs.TOOL, rank_hubs.TOOL, compare_hubs.TOOL, get_hub_risk.TOOL, get_weather_stat.TOOL)
+}
 
 
 def definitions() -> list[dict[str, Any]]:

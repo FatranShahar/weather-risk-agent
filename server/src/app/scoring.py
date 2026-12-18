@@ -2,7 +2,7 @@
 
 import math
 from bisect import bisect_left
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from app.models import DataStatus, HazardCode, HazardGroup, HazardInput, HazardScore, Hub, HubRisk, Method
 
@@ -23,6 +23,10 @@ IFLD_CAVEAT = (
     "Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports "
     "concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank "
     "higher partly because of reporting, not only exposure."
+)
+CFLD_CAVEAT = (
+    "NRI coastal flooding includes the Great Lakes shoreline (NRI Technical Documentation v1.20, Coastal "
+    "Flooding), so Great Lakes counties can have coastal flood exposure."
 )
 
 
@@ -95,4 +99,20 @@ def hub_risk(
         ))
     comp, dominant, completeness = composite(scores, tie_order)
     return HubRisk(hub=hub, hazards=hazards, composite=floor1(comp), composite_is_lower_bound=completeness < 1,
-                   dominant_hazard=dominant, completeness=completeness, caveats=[IFLD_CAVEAT])
+                   dominant_hazard=dominant, completeness=completeness, caveats=_caveats(nri))
+
+
+def _caveats(nri: Mapping[HazardCode, tuple[float | None, float | None, str, DataStatus]]) -> list[str]:
+    """Fixed caveats: IFLD always (it feeds every flood score); Great Lakes note when coastal flooding applies."""
+    return [IFLD_CAVEAT] + ([CFLD_CAVEAT] if nri["CFLD"][3] != "not_applicable" else [])
+
+
+def day_share(values: Sequence[float | None], is_event: Callable[[float], bool]) -> tuple[int, int, int]:
+    """(numerator, denominator, missing_days). Missing days (None) are excluded from the denominator."""
+    present = [v for v in values if v is not None]
+    return sum(1 for v in present if is_event(v)), len(present), len(values) - len(present)
+
+
+def pct1(numerator: int, denominator: int) -> float | None:
+    """Share in percent, rounded to 1 decimal (43/365 -> 11.8). None when there is no data."""
+    return round(100 * numerator / denominator, 1) if denominator else None

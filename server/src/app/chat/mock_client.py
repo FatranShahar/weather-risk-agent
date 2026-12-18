@@ -7,6 +7,7 @@ so every number comes from a tool result. Covers the acceptance questions and th
 import json
 import re
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -35,19 +36,23 @@ class MockClient:
     def answer(self, messages: list[ChatMessage]) -> AgentAnswer:
         conn = connect(self.db_path)
         try:
-            return route(conn, messages[-1].content)
+            return route(conn, [m.content for m in messages if m.role == "user"])
         finally:
             conn.close()
 
 
-def route(conn: sqlite3.Connection, question: str) -> AgentAnswer:
+STAT_METRICS = {"snow_days_pct": ("snow",), "freeze_days_pct": ("freez", "frost")}
+
+
+def route(conn: sqlite3.Connection, user_turns: list[str]) -> AgentAnswer:
+    """Route on the last user turn; a stat follow-up takes its hub and year from earlier user turns."""
+    question = user_turns[-1]
     q = question.casefold()
     if any(k in q for k in OUT_OF_SCOPE):
         return _out_of_scope()
-    if "snowfall" in q or "percentage of days" in q:
-        return AgentAnswer(answer="Daily weather statistics (e.g. share of days with snowfall) are not implemented yet.",
-                           question_type="stat", hubs_referenced=[], tools_used=[], assumptions=[],
-                           caveats=["get_weather_stat is not available until build step 5."])
+    metric = next((m for m, words in STAT_METRICS.items() if any(w in q for w in words)), None)
+    if metric and "day" in q:
+        return _stat(conn, user_turns, metric)
     hubs = _mentioned_hubs(conn, question)
     hazards = [g for g, words in HAZARD_WORDS.items() if any(w in q for w in words)]
     if len(hubs) >= 2:
@@ -141,6 +146,35 @@ def _explain(conn: sqlite3.Connection, hub: Hub) -> AgentAnswer:
     return AgentAnswer(answer=answer, question_type="explain", hubs_referenced=[r.hub.hub_id],
                        tools_used=["get_hub_risk"], assumptions=["Hub exposure = exposure of its county."],
                        caveats=_caveats([r]))
+
+
+def _year(text: str) -> int | None:
+    if m := re.search(r"\b(19[4-9]\d|20\d\d)\b", text):
+        return int(m.group(1))
+    if "last year" in text.casefold():
+        return date.today().year - 1
+    if "this year" in text.casefold():
+        return date.today().year
+    return None
+
+
+def _stat(conn: sqlite3.Connection, user_turns: list[str], metric: str) -> AgentAnswer:
+    hub = next((h[0] for t in reversed(user_turns) if (h := _mentioned_hubs(conn, t))), None)
+    if hub is None:
+        return AgentAnswer(answer="Which hub do you mean? Name a hub or its city.", question_type="stat",
+                           hubs_referenced=[], tools_used=[], assumptions=[], caveats=[])
+    year = next((y for t in reversed(user_turns) if (y := _year(t)) is not None), date.today().year - 1)
+    out = _call(conn, "get_weather_stat", {"hub_id": hub.hub_id, "metric": metric, "year": year})
+    label = "snow days" if metric == "snow_days_pct" else "freezing days"
+    answer = (f"{hub.city} ({hub.hub_id}), {year}: {out['numerator']} of {out['denominator']} days with data were "
+              f"{label} ({out['value']}%).")
+    if out["missing_days"]:
+        answer += f" {out['missing_days']} days had no data and are excluded."
+    if out["partial_year"]:
+        answer += f" {year} is not complete: the period is {out['period_start']} to {out['period_end']}."
+    assumptions = [f"Definition: {out['definition']}.", f"Year {year}, local calendar days at the hub."]
+    return AgentAnswer(answer=answer, question_type="stat", hubs_referenced=[hub.hub_id],
+                       tools_used=["get_weather_stat"], assumptions=assumptions, caveats=[out["source"]])
 
 
 def _out_of_scope() -> AgentAnswer:

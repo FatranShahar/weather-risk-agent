@@ -19,13 +19,14 @@ Logistics company with regional distribution hubs across the US. Analysts choose
 - Hub exposure = exposure of its county.
 - Flood mixes two time bases: IFLD_AFREQ is an annualized frequency from 1996–2023 events, while CFLD_AFREQ is a probability from a single 2025 dataset (`NRI_HazardInfo.csv` FrequencyModel). Each is converted to a national percentile before the `max`, so the scales line up, but the inputs differ in kind.
 - **Only IFLD is divided by county area.** Per NRI Technical Documentation v1.20 §5.2.2 / Table 5, Inland Flooding is the only one of our 7 hazards counted directly at county level (NCEI event-days in the county / years), so it grows with county size. The other 6 are area-weighted aggregations of block- or fishnet-level rates and are used as published. IFLD is ranked on `IFLD_AFREQ / AREA` (event-days per sq mi per year); `method` = `county_reported_events_per_area` for IFLD, `area_weighted_rate` for the rest.
+- NRI coastal flooding (CFLD) includes the Great Lakes shoreline (Technical Documentation v1.20, Coastal Flooding), so Great Lakes counties such as Cook County (Chicago) have coastal flood exposure. Tools return this as a caveat whenever CFLD applies to a hub.
 - IFLD also carries a fixed caveat: flood reports concentrate in populous counties (Spearman ρ = 0.45 between IFLD_AFREQ and population), so urban counties may rank higher partly because of reporting.
 
 ## Data sources
 | Source | Use | MVP | Refresh |
 |---|---|---|---|
 | FEMA National Risk Index v1.20 (county CSV) | Hazard annualized frequency per county → score | Yes | One-time seed |
-| Open-Meteo Archive API | Daily observations (snowfall etc.) for `get_weather_stat` | Yes | On demand + cache |
+| Open-Meteo Archive API | Daily snowfall_sum + temperature_2m_min (reanalysis model data, not station observations) for `get_weather_stat` | Yes | On demand on cache miss + CLI prefetch |
 | NWS api.weather.gov alerts | Current alert level, alert bonus | If time | Daily / on demand |
 | OpenFEMA Disaster Declarations v2 | Empirical history | No (Next steps) | — |
 
@@ -56,6 +57,7 @@ completeness = available_groups / total_groups
   "No Rating" is about risk/EAL, not events: 72 county-hazard cells carry a non-zero frequency under it, so it must not be read as 0.
 - **Percentile:** `pctl(x) = 100 × count(value < x) / N`, per hazard, over the N non-missing counties. The lowest value (0) → 0, the max is < 100, ties get the same pctl.
 - Open-Meteo does **not** feed the score. It is evidence/statistics only, so all groups use one consistent method.
+- Weather stats: snow day = daily `snowfall_sum` > 0 cm; freeze day = daily `temperature_2m_min` < 0 °C (thresholds in config). Days are local to the hub (`timezone=auto`), at the hub's lat/lon. Missing days are excluded from the denominator and reported, never counted as 0. Future years are rejected; the current year is flagged `partial_year` (period ends yesterday). Value = numerator / denominator in %, rounded to 1 decimal.
 
 ## Architecture
 ```
@@ -80,7 +82,7 @@ Sources are flat/tabular, queries are FIPS joins and aggregates, single user, ze
 ```
 hubs(hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality)
 nri_county(county_fips, state, county_name, nri_ver, area_sq_mi, hazard_code, afreq, rating, status, pctl)   -- long format
-daily_weather(hub_id, date, snowfall_cm, precip_mm, tmin_c, tmax_c)     -- cache
+daily_weather(hub_id, date, snowfall_cm, tmin_c, fetched_at)           -- Open-Meteo cache; NULL = missing
 nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)
 hub_scores(hub_id, computed_at, composite, dominant_hazard, completeness, components_json)
 refresh_runs(source, started_at, finished_at, status, rows)
@@ -103,7 +105,7 @@ list_hubs(region: str|None) -> list[Hub]
 rank_hubs(region: str|None, hazard: HazardGroup|None, top_n: int=5) -> list[HubRisk] (sorted)
 compare_hubs(hub_ids: list[str] (2..5), hazards: list[HazardGroup]|None) -> list[HubRisk]
 get_hub_risk(hub_id: str) -> {source, risk: HubRisk}
-get_weather_stat(hub_id: str, metric: Literal["snow_days_pct","freeze_days_pct","heavy_precip_days_pct"], year: int) -> {value, numerator, denominator, missing_days, source}
+get_weather_stat(hub_id: str, metric: Literal["snow_days_pct","freeze_days_pct"], year: int) -> {source, hub_id, metric, year, period_start, period_end, partial_year, value, numerator, denominator, missing_days, threshold, definition}
 
 AgentAnswer (final answer via output_config.format = AgentAnswer JSON schema):
 answer: str

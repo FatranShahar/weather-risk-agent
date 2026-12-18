@@ -12,8 +12,14 @@ from app.models import AgentAnswer, ChatMessage
 
 
 @pytest.fixture
-def api(db_path: Path) -> TestClient:
-    return TestClient(create_app(MockClient(db_path), "mock"))
+def api(db_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    from test_weather_stat import synthetic_year
+
+    from app.ingest import open_meteo
+    monkeypatch.setattr(open_meteo, "fetch_daily", lambda hub, s, e: synthetic_year(s.year, snow_days=43))
+    path = tmp_path / "api.db"
+    path.write_bytes(db_path.read_bytes())
+    return TestClient(create_app(MockClient(path), "mock"))
 
 
 def ask(api: TestClient, *contents: str) -> dict:
@@ -39,9 +45,12 @@ def test_q2_compare(api: TestClient) -> None:
     assert "98.9" in s["answer"] and "91.6" in s["answer"]
 
 
-def test_q3_not_implemented(api: TestClient) -> None:
+def test_q3_stat_and_freeze_follow_up(api: TestClient) -> None:
     s = ask(api, "What percentage of days in Denver last year had snowfall?")
-    assert s["question_type"] == "stat" and "not implemented" in s["answer"]
+    assert s["question_type"] == "stat" and s["tools_used"] == ["get_weather_stat"] and s["hubs_referenced"] == ["DEN"]
+    assert "43 of 365" in s["answer"] and "11.8%" in s["answer"] and "not station observations" in s["caveats"][0]
+    f = ask(api, "What percentage of days in Denver last year had snowfall?", s["answer"], "And how many freezing days?")
+    assert f["question_type"] == "stat" and f["hubs_referenced"] == ["DEN"] and "182 of 365" in f["answer"]
 
 
 def test_q4_explain(api: TestClient) -> None:

@@ -2,7 +2,7 @@ import pytest
 
 from app.models import Hub
 from app.scoring import (
-    IFLD_CAVEAT, METHOD, composite, floor1, group_score, group_status, hub_risk, percentile_ranks, ranking_value,
+    CFLD_CAVEAT, IFLD_CAVEAT, METHOD, composite, floor1, group_score, group_status, hub_risk, percentile_ranks, ranking_value,
 )
 
 TIE_ORDER = ("winter", "hurricane", "flood", "tornado")
@@ -101,6 +101,12 @@ def test_hub_risk_lower_bound_and_floored_output() -> None:
     assert hurricane.score is None and hurricane.data_status == "missing"
     assert r.completeness == 0.75 and r.composite_is_lower_bound
     assert r.composite == 99.9 and r.dominant_hazard == "tornado"  # floored, never shown as 100
-    assert r.caveats == [IFLD_CAVEAT]
+    assert r.caveats == [IFLD_CAVEAT, CFLD_CAVEAT]  # CFLD applies (status ok) -> Great Lakes note
     flood = next(h for h in r.hazards if h.group == "flood")
     assert {i.code: i.method for i in flood.inputs} == {"IFLD": "county_reported_events_per_area", "CFLD": "area_weighted_rate"}
+
+
+def test_great_lakes_caveat_only_when_coastal_flood_applies() -> None:
+    nri = {c: (1.0, 50.0, "Relatively Low", "ok") for c in ("WNTW", "ISTM", "CWAV", "HRCN", "IFLD", "TRND")}
+    nri["CFLD"] = (0.0, 0.0, "Not Applicable", "not_applicable")
+    assert hub_risk(_hub(), nri, TIE_ORDER).caveats == [IFLD_CAVEAT]

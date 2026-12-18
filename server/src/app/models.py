@@ -134,3 +134,32 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     structured: AgentAnswer
+
+
+# --- weather stat tool ---
+
+WeatherMetric = Literal["snow_days_pct", "freeze_days_pct"]
+
+
+class GetWeatherStatInput(BaseModel):
+    hub_id: str = Field(description="hub id or exact city name")
+    metric: WeatherMetric = Field(description="snow_days_pct: share of days with snowfall; "
+                                              "freeze_days_pct: share of days with minimum temperature below freezing")
+    year: int = Field(description="calendar year, e.g. 2025; the current year is partial, future years are rejected")
+
+
+class GetWeatherStatOutput(BaseModel):
+    source: str
+    hub_id: str
+    metric: WeatherMetric
+    year: int
+    period_start: str
+    period_end: str
+    partial_year: bool = Field(description="true for the current year: the period ends yesterday")
+    value: float | None = Field(description="numerator / denominator in percent, rounded to 1 decimal; "
+                                            "null when no day has data")
+    numerator: int = Field(description="days meeting the definition")
+    denominator: int = Field(description="days with data (missing days excluded)")
+    missing_days: int = Field(description="days in the period without data; excluded, never counted as 0")
+    threshold: float
+    definition: str

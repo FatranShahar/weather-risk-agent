@@ -64,7 +64,7 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 - **Mock/real switch:** chosen once in `main.py` by whether `ANTHROPIC_API_KEY` is set. Nothing else branches on mode. The startup log states the mode.
 - **Tools:** adding a tool = one module in `app/tools/` + one registry line. Both clients get tools from the registry.
 - **Tool loop:** echo assistant content back unchanged; one `tool_result` per `tool_use` in a single user message; tool failures go back with `is_error: true`; loop capped by `max_tool_rounds`.
-- **Config:** env vars `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `CLAUDE_MAX_TOKENS` (2048), `CLAUDE_MAX_TOOL_ROUNDS`, `DB_PATH`. Never hardcode or commit API keys. `.env` is gitignored.
+- **Config:** env vars `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `CLAUDE_MAX_TOKENS` (4096), `CLAUDE_MAX_TOOL_ROUNDS`, `DB_PATH`. Never hardcode or commit API keys. `.env` is gitignored.
 - **Errors:** validation -> 400, upstream LLM/API -> 502, unhandled -> 500; body always `{"detail": "..."}`.
 - **Data:** county FIPS is always a 5-char string. NWS requests send a `User-Agent` header.
 - **Style:** type hints everywhere, Pydantic v2, small functions, stdlib `sqlite3` (no ORM), no agent frameworks (no LangChain etc.).

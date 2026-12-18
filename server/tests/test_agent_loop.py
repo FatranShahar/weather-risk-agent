@@ -50,7 +50,7 @@ def test_tool_round_then_valid_answer(db_path: Path) -> None:
     assert answer.tools_used == ["rank_hubs"]  # recorded from real calls, not the model's "made_up"
     first, second = fake.requests
     assert first["output_config"] == OUTPUT_FORMAT and "tool_choice" not in first
-    assert {t["name"] for t in first["tools"]} == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk"}
+    assert {t["name"] for t in first["tools"]} == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk", "get_weather_stat"}
     results = second["messages"][-1]["content"]
     assert second["messages"][-1]["role"] == "user" and len(results) == 1
     assert results[0]["tool_use_id"] == "tu_1" and results[0]["is_error"] is False
