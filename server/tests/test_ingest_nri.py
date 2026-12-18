@@ -26,17 +26,17 @@ def test_blank_value_with_real_rating_fails_loudly() -> None:
 
 def test_missing_excluded_from_percentile_population() -> None:
     def row(fips: str, value: str, rating: str) -> dict[str, str]:
-        r = {"STCOFIPS": fips, "STATEABBRV": "XX", "COUNTY": fips, "NRI_VER": "December 2025"}
+        r = {"STCOFIPS": fips, "STATEABBRV": "XX", "COUNTY": fips, "NRI_VER": "December 2025", "AREA": "100"}
         for h in ("WNTW", "ISTM", "CWAV", "HRCN", "IFLD", "CFLD", "TRND"):
             r[f"{h}_AFREQ"], r[f"{h}_RISKR"] = value, rating
         return r
 
     rows = [row("00001", "", "Not Applicable"), row("00002", "2", "Very High"),
             row("00003", "0", "Insufficient Data")]
-    trnd = {r[0]: r for r in nri_long_rows(rows) if r[4] == "TRND"}
-    assert trnd["00001"][7:] == ("not_applicable", 0.0)  # (status, pctl)
-    assert trnd["00002"][7:] == ("ok", 50.0)             # N = 2, not 3
-    assert trnd["00003"][5] is None and trnd["00003"][7:] == ("missing", None)
+    trnd = {r[0]: r for r in nri_long_rows(rows) if r[5] == "TRND"}
+    assert trnd["00001"][8:] == ("not_applicable", 0.0)  # (status, pctl)
+    assert trnd["00002"][8:] == ("ok", 50.0)             # N = 2, not 3
+    assert trnd["00003"][6] is None and trnd["00003"][8:] == ("missing", None)
 
 
 def _hub(fips: str, county: str) -> Hub:
@@ -56,3 +56,18 @@ def test_hub_validation_fips_not_in_nri() -> None:
 def test_hub_validation_county_name_mismatch() -> None:
     with pytest.raises(HubValidationError, match="!= NRI 'Dallas'"):
         validate_hubs([_hub("48113", "Harris")], {"48113": "Dallas"})
+
+
+def test_ifld_percentile_uses_events_per_area() -> None:
+    def row(fips: str, area: str, value: str) -> dict[str, str]:
+        r = {"STCOFIPS": fips, "STATEABBRV": "XX", "COUNTY": fips, "NRI_VER": "December 2025", "AREA": area}
+        for h in ("WNTW", "ISTM", "CWAV", "HRCN", "IFLD", "CFLD", "TRND"):
+            r[f"{h}_AFREQ"], r[f"{h}_RISKR"] = value, "Relatively Low"
+        return r
+
+    # same afreq everywhere; the small county has the highest IFLD density, other hazards stay tied
+    rows = [row("00001", "1000", "5"), row("00002", "10", "5"), row("00003", "100", "5")]
+    out = {(r[0], r[5]): r for r in nri_long_rows(rows)}
+    assert [out[(f, "IFLD")][9] for f in ("00001", "00003", "00002")] == [0.0, 100 / 3, 200 / 3]
+    assert {out[(f, "TRND")][9] for f in ("00001", "00002", "00003")} == {0.0}
+    assert out[("00002", "IFLD")][6] == 5.0  # stored afreq is the published value, not divided

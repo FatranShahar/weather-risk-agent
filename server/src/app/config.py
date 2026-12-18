@@ -11,6 +11,7 @@ DATA_DIR = REPO_ROOT / "data"
 load_dotenv(REPO_ROOT / ".env")
 
 DB_PATH = Path(os.environ.get("DB_PATH") or DATA_DIR / "app.db")
+DOMINANT_TIE_ORDER = ("winter", "hurricane", "flood", "tornado")  # dominant_hazard tie-break
 HUBS_PATH = DATA_DIR / "hubs.json"
 NRI_ZIP_PATH = DATA_DIR / "raw" / "NRI_Table_Counties.zip"
 NRI_SUBSET_PATH = DATA_DIR / "nri_counties_subset.csv"

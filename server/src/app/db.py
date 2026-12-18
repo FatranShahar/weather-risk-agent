@@ -21,11 +21,12 @@ CREATE TABLE IF NOT EXISTS nri_county (
     state       TEXT NOT NULL,
     county_name TEXT NOT NULL,
     nri_ver     TEXT NOT NULL,
+    area_sq_mi  REAL NOT NULL,  -- NRI AREA; IFLD is ranked on afreq / area_sq_mi
     hazard_code TEXT NOT NULL,
     afreq       REAL,           -- NULL when status = 'missing'
     rating      TEXT NOT NULL,  -- NRI *_RISKR as published
     status      TEXT NOT NULL CHECK (status IN ('ok', 'missing', 'not_applicable')),
-    pctl        REAL,           -- NULL when status = 'missing'
+    pctl        REAL,           -- NULL when status = 'missing'; full precision (tools floor to 1 decimal)
     PRIMARY KEY (county_fips, hazard_code)
 );
 CREATE TABLE IF NOT EXISTS daily_weather (
@@ -72,3 +73,14 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
+
+
+def fetch_hubs(conn: sqlite3.Connection, region: str | None = None) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM hubs" + (" WHERE region = ?" if region else "") + " ORDER BY hub_id"
+    return conn.execute(sql, (region,) if region else ()).fetchall()
+
+
+def fetch_nri(conn: sqlite3.Connection, county_fips: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT hazard_code, afreq, pctl, rating, status FROM nri_county WHERE county_fips = ?", (county_fips,)
+    ).fetchall()

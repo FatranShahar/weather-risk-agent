@@ -18,6 +18,8 @@ Logistics company with regional distribution hubs across the US. Analysts choose
 - "Midwest" = US Census Midwest region (IL, IN, MI, OH, WI, IA, KS, MN, MO, NE, ND, SD).
 - Hub exposure = exposure of its county.
 - Flood mixes two time bases: IFLD_AFREQ is an annualized frequency from 1996–2023 events, while CFLD_AFREQ is a probability from a single 2025 dataset (`NRI_HazardInfo.csv` FrequencyModel). Each is converted to a national percentile before the `max`, so the scales line up, but the inputs differ in kind.
+- **Only IFLD is divided by county area.** Per NRI Technical Documentation v1.20 §5.2.2 / Table 5, Inland Flooding is the only one of our 7 hazards counted directly at county level (NCEI event-days in the county / years), so it grows with county size. The other 6 are area-weighted aggregations of block- or fishnet-level rates and are used as published. IFLD is ranked on `IFLD_AFREQ / AREA` (event-days per sq mi per year); `method` = `county_reported_events_per_area` for IFLD, `area_weighted_rate` for the rest.
+- IFLD also carries a fixed caveat: flood reports concentrate in populous counties (Spearman ρ = 0.45 between IFLD_AFREQ and population), so urban counties may rank higher partly because of reporting.
 
 ## Data sources
 | Source | Use | MVP | Refresh |
@@ -34,16 +36,17 @@ Per hazard group, 0–100, using **national percentile rank across all US counti
 ```
 winter    = mean(pctl(WNTW_AFREQ), pctl(ISTM_AFREQ), pctl(CWAV_AFREQ))
 hurricane = pctl(HRCN_AFREQ)
-flood     = max(pctl(IFLD_AFREQ), pctl(CFLD_AFREQ))
+flood     = max(pctl(IFLD_AFREQ / AREA), pctl(CFLD_AFREQ))
 tornado   = pctl(TRND_AFREQ)
 composite = max(groups)          # invest against the biggest threat
-dominant_hazard = argmax(groups) # ties broken by fixed order in config
+dominant_hazard = argmax(groups) # ties broken by config.DOMINANT_TIE_ORDER: winter, hurricane, flood, tornado
 completeness = available_groups / total_groups
 ```
 - Annualized frequency, not EAL: EAL scales with building value, while frequency is closer to operational disruption.
 - National percentile, not min-max over hubs: absolute and stable, and it doesn't shift when hubs are added.
 - `max`, not a weighted mean: a single extreme hazard is not diluted, and no weights need defending.
 - Missing group → excluded, `data_status="missing"`. If completeness < 1, composite is a **lower bound** and must be stated as one. Missing data is never 0.
+- A group is missing if **any** of its inputs is missing (no partial mean/max). Computation is full precision; scores and percentiles in tool output are **floored to 1 decimal** (never displays 100).
 - **Status comes from the NRI `*_RISKR` rating, not from the value** (a blank or 0 value is ambiguous). The rating only detects two cases:
   | `*_RISKR` | value used | status | in scoring / percentile population |
   |---|---|---|---|
@@ -76,7 +79,7 @@ Pydantic models are the single source of truth: tool input schemas, validation a
 Sources are flat/tabular, queries are FIPS joins and aggregates, single user, zero setup, runs anywhere in the interview. No vector DB: there is no unstructured text to retrieve.
 ```
 hubs(hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality)
-nri_county(county_fips, state, county_name, nri_ver, hazard_code, afreq, rating, status, pctl)   -- long format
+nri_county(county_fips, state, county_name, nri_ver, area_sq_mi, hazard_code, afreq, rating, status, pctl)   -- long format
 daily_weather(hub_id, date, snowfall_cm, precip_mm, tmin_c, tmax_c)     -- cache
 nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)
 hub_scores(hub_id, computed_at, composite, dominant_hazard, completeness, components_json)
@@ -89,8 +92,10 @@ HazardGroup = Literal["winter","hurricane","flood","tornado"]
 DataStatus  = Literal["ok","missing","stale","not_applicable"]
 
 Hub: hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality
-HazardScore: group, score: float|None, inputs: dict[str,float|None], data_status
-HubRisk: hub: Hub, hazards: list[HazardScore], composite, dominant_hazard, completeness, computed_at
+Method      = Literal["area_weighted_rate","county_reported_events_per_area"]
+HazardInput: code, afreq, pctl, rating, data_status, method      # method is per input: flood mixes IFLD and CFLD
+HazardScore: group, score: float|None, data_status, inputs: list[HazardInput], caveats: list[str]
+HubRisk: hub: Hub, hazards: list[HazardScore], composite, composite_is_lower_bound, dominant_hazard, completeness
 
 Tools:
 list_hubs(region: str|None) -> list[Hub]

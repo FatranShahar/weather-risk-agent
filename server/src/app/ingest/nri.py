@@ -13,10 +13,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from app.models import DataStatus, Hub
-from app.scoring import percentile_ranks
+from app.scoring import HAZARDS, percentile_ranks, ranking_value
 
-HAZARDS = ("WNTW", "ISTM", "CWAV", "HRCN", "IFLD", "CFLD", "TRND")
-ID_COLUMNS = ("STCOFIPS", "STATEABBRV", "COUNTY", "NRI_VER")
+ID_COLUMNS = ("STCOFIPS", "STATEABBRV", "COUNTY", "NRI_VER", "AREA")
 SUBSET_COLUMNS = (
     *ID_COLUMNS,
     *(f"{h}_AFREQ" for h in HAZARDS),
@@ -99,15 +98,18 @@ def validate_hubs(hubs: list[Hub], nri_names: dict[str, str]) -> None:
 
 
 def nri_long_rows(rows: list[dict[str, str]]) -> list[tuple]:
-    """Long-format rows with value, rating, status and per-hazard national percentile."""
+    """Long-format rows with value, rating, status and per-hazard national percentile.
+
+    The percentile is taken over scoring.ranking_value (afreq, or afreq / AREA for IFLD).
+    """
     out = []
     for h in HAZARDS:
         cells = [(r, *nri_value(r[f"{h}_AFREQ"], r[f"{h}_RISKR"])) for r in rows]
-        present = [v for _, v, s in cells if s != "missing"]
+        present = [ranking_value(h, v, float(r["AREA"])) for r, v, s in cells if s != "missing"]
         pctls = iter(percentile_ranks(present))
         for r, value, status in cells:
             pctl = None if status == "missing" else next(pctls)
-            out.append((r["STCOFIPS"], r["STATEABBRV"], r["COUNTY"], r["NRI_VER"],
+            out.append((r["STCOFIPS"], r["STATEABBRV"], r["COUNTY"], r["NRI_VER"], float(r["AREA"]),
                         h, value, r[f"{h}_RISKR"], status, pctl))
     return out
 
@@ -121,7 +123,7 @@ def ingest(conn: sqlite3.Connection, subset_path: Path, hubs_path: Path) -> int:
     long_rows = nri_long_rows(rows)
     with conn:
         conn.execute("DELETE FROM nri_county")
-        conn.executemany("INSERT INTO nri_county VALUES (?,?,?,?,?,?,?,?,?)", long_rows)
+        conn.executemany("INSERT INTO nri_county VALUES (?,?,?,?,?,?,?,?,?,?)", long_rows)
         conn.execute("DELETE FROM hubs")
         conn.executemany(
             "INSERT INTO hubs VALUES (?,?,?,?,?,?,?,?,?,?)",
