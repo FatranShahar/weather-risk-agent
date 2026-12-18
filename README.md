@@ -101,7 +101,7 @@ The agent answers out-of-scope questions with `question_type: out_of_scope` and 
 - Calibrate the score against the company's own downtime and cost data. The current score is uncalibrated exposure.
 - Add a server-side conversation session that keeps tool results across turns (runtime grounding, fewer repeated tool calls).
 - Calibrate the current-score floors against past alerts and actual hub downtime; use the alert's polygon instead of whole counties.
-- Deploy to a URL, with the database built at startup or baked into the image.
+- Deploy to a URL once the prerequisites in [Deployment](#deployment) are met.
 - Add an OpenFEMA disaster-declaration layer as empirical evidence next to the modelled frequencies.
 - Add a `score_location(county_fips)` tool for candidate sites, and tract-level NRI instead of county level.
 - Add a forecast layer for short-term operations (a different question from investment).
@@ -168,6 +168,20 @@ cd server; uv run pytest; cd ..                     # 113 tests, no network, no 
 uv run --project server python scripts/smoke_test.py # external APIs reachable with the expected fields
 ```
 
+## Deployment
+
+The app is **not deployed to a URL, on purpose**; it runs locally (the assignment prefers a URL but doesn't require it). The reason is the API key, though not that it would leak to the browser:
+- The key stays on the server in all cases. It is read from `.env` by the FastAPI process and is never sent to the client or included in the client bundle.
+- The risk is the public endpoint. Anyone who finds the URL could send chat requests that the key pays for, and nothing here limits that: `POST /api/chat` and `POST /api/admin/refresh` have no authentication, no rate limit and no spending cap.
+
+To demo, run it locally as above: with your own key in your own `.env` for live mode, or with no key at all (mock mode, the same tools and the same deterministic scores).
+
+Before a public deploy:
+- authentication (or at least a shared access token) on every route, and the admin refresh restricted to operators;
+- per-user rate limits, and a spending limit on the Anthropic key (set in the Anthropic Console);
+- the key in the host's secret store, never in the image or the repo;
+- the database built at startup or baked into the image (see docs/ARCHITECTURE.md, Data storage choice).
+
 ## Evals
 
 `evals/cases.yaml` holds 9 cases:
@@ -203,21 +217,11 @@ DECISIONS.md has the details.
 
 ## How I used AI
 
-> **DRAFT.** To be rewritten by the author in their own words.
+- **Planning:** I worked out the scope, KPI and build order with Claude in a planning chat. The result is PLAN.md, and I kept refining the scope as the work went on.
+- **Guidelines:** I wrote CLAUDE.md as rules for the coding agent: PLAN.md is the source of truth, one build step at a time, log every decision, never claim something works without running it.
+- **Code:** Claude Code wrote the code step by step. Each step ended with the commands it ran and their real output, and I reviewed that before moving on.
+- **Prompts:** I used AI to help phrase the agent's system prompt and my instructions to the coding agent.
+- **Progress:** The agent kept the decision log (DECISIONS.md) and a generated status page (docs/status.md) up to date at every step.
+- **Checking the AI:** I didn't take its output on trust. Running the code against real data caught a wrong NRI column in the AI-written plan and a "missing → 0" rule that would have corrupted 72 values. Failing eval runs are committed, not hidden.
 
-- Planning came first. A claude.ai planning chat produced PLAN.md (scope, KPI, schemas, build order), and CLAUDE.md set the working rules for Claude Code:
-  - PLAN.md is the source of truth;
-  - one build step at a time;
-  - log every decision, including rejected proposals;
-  - never claim something works without running it.
-
-  Each step ended with the commands and their actual output.
-- The AI-written plan assumed an NRI column `RFLD_AFREQ` (riverine flooding). The step-0 smoke test against the real v1.20 file showed it doesn't exist. The data dictionary showed Inland Flooding (`IFLD`) replaced Riverine, and the plan was corrected before any ingest code was written.
-- A status rule I approved, "No Rating → value 0", was wrong. An ingest guard (raise when a non-zero value would be forced to 0) stopped the first ingest before any write: 72 county-hazard cells have non-zero frequencies under "No Rating". The rule was changed to keep the value.
-- A proposal to divide all seven hazard frequencies by county area was rejected on evidence. It moved Denver's tornado percentile from 27.2 to 96.3 and San Bernardino's from 90.8 to 7.5 purely from county size. The NRI Technical Documentation (§5.2.2) and the data (IFLD = event-days / 28 in 100% of counties) showed only inland flooding is a raw county count, so only it is normalized.
-- The original design forced a `submit_answer` tool with `tool_choice: any`. A live probe showed `claude-sonnet-5-5` rejects that with a 400. Before switching, a second live probe checked that structured outputs (`output_config.format`) work alongside tool calls; the switch came after that.
-- A refusal-fallback feature that the AI's API guidance recommends by default was rejected: it was outside the plan and added a beta dependency.
-- Q4 ("Why is Dallas high?") sometimes looped on identical tool calls until the round cap. My hypothesis was that contradictory tool output (EAL-based ratings vs our percentiles) confused the model. The AI added trace capture, and the trace looked consistent, so the cleanup was applied. A full live run then showed repeats on tools that never had those fields, so the hypothesis was recorded as not confirmed. Timeboxed probes ruled out a payload bug and structured outputs. The fix became deterministic in code: a loop guard and a forced final answer.
-- While implementing a requested prompt line, the AI added a second, unrequested prompt sentence. It disclosed this itself; the sentence was removed, the two eval runs made with it were discarded, and the evals were rerun with only the requested change.
-- Eval failures were reported as they happened, not tuned away: failing live runs are committed, and each fix is logged with its evidence in DECISIONS.md.
-- Privacy: a guard blocked hardcoding a contact email into a script, so it moved to `.env`. The exported session transcripts are redacted (keys, `.env` values, email addresses) by `scripts/export_session.py`.
+Full transcripts: [session/](session/).

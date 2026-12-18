@@ -4,8 +4,8 @@ The full record of building this project with AI agents, as the assignment requi
 
 | Folder | Contents |
 |---|---|
-| `planning-chat/` | Export of the claude.ai planning conversation that produced PLAN.md (added manually). |
 | `claude-code/` | Claude Code transcripts for this repository, exported by `scripts/export_session.py`. |
+| `claude-code/claude-session-web.txt` | A share link to the claude.ai planning conversation that produced PLAN.md (added manually by the author). |
 
 ## claude-code/
 

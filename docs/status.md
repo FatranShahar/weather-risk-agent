@@ -1,6 +1,6 @@
 # Weather Risk Intelligence Agent: status review
 
-Generated 2026-12-18 22:34 (Asia/Jerusalem) from the repo at HEAD `a730fcf`. Working tree: has changes: M .env.example;  M CLAUDE.md;  M DECISIONS.md;  M PLAN.md;  M README.md;  M docs/ARCHITECTURE.md;  M docs/status.html;  M docs/status.md;  M evals/cases.yaml;  M evals/run_evals.py;  M scripts/gen_status.py;  M server/pyproject.toml;  M server/src/app/chat/mock_client.py;  M server/src/app/chat/system_prompt.md;  M server/src/app/config.py;  M server/src/app/db.py;  M server/src/app/ingest/__main__.py;  M server/src/app/main.py;  M server/src/app/models.py;  M server/src/app/scoring.py;  M server/src/app/tools/base.py;  M server/src/app/tools/compare_hubs.py;  M server/src/app/tools/get_hub_risk.py;  M server/src/app/tools/registry.py;  M server/tests/test_agent_loop.py;  M server/tests/test_api.py;  M server/tests/test_tools.py;  M server/uv.lock; ?? evals/results/live_20261218_222809.json; ?? server/src/app/ingest/nws.py; ?? server/src/app/refresh.py; ?? server/src/app/tools/get_active_alerts.py; ?? server/tests/test_current.py. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
+Generated 2026-12-18 23:07 (Asia/Jerusalem) from the repo at HEAD `1513eff`. Working tree: has changes: M DECISIONS.md;  M README.md;  M docs/status.html;  M docs/status.md;  M scripts/gen_status.py;  M session/README.md. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
 
 ## 1. Time
 
@@ -8,10 +8,10 @@ Generated 2026-12-18 22:34 (Asia/Jerusalem) from the repo at HEAD `a730fcf`. Wor
 |---|---|
 | Start | 2026-12-18 10:00 Asia/Jerusalem (given) |
 | Deadline | 2026-12-19 10:00 Asia/Jerusalem (start + 24h) |
-| Now | 2026-12-18 22:34 |
-| Elapsed | 12h 34m (52% of 24h) |
-| Remaining | 11h 25m |
-| Last commit | a730fcf at 2026-12-18 22:20 (0h 13m ago) |
+| Now | 2026-12-18 23:07 |
+| Elapsed | 13h 07m (55% of 24h) |
+| Remaining | 10h 52m |
+| Last commit | 1513eff at 2026-12-18 22:35 (0h 32m ago) |
 
 ### Commit timeline (git log)
 
@@ -29,6 +29,7 @@ Generated 2026-12-18 22:34 (Asia/Jerusalem) from the repo at HEAD `a730fcf`. Wor
 | 84633ba | 2026-12-18 19:28 | step 8: frontend + health + run.ps1 + cross-turn grounding | 0h 10m |
 | 10c3fd0 | 2026-12-18 19:52 | step 9: README, ARCHITECTURE, session export | 0h 24m |
 | a730fcf | 2026-12-18 22:20 | session: main transcript with client assignment text redacted | 2h 28m |
+| 1513eff | 2026-12-18 22:35 | bonus: dynamic current score + NWS alerts + scheduled refresh | 0h 14m |
 
 The first interval is measured from the 10:00 start. Work before the first commit (planning, scaffold, NRI download) is not visible in git.
 
@@ -44,11 +45,11 @@ The first interval is measured from the 10:00 start. Work before the first commi
 | 3 | Tools + tests without the LLM. | done | 80a647c | 6 tools registered now |
 | 4 | Agent loop + structured final answer (AgentAnswer) → vertical slice: Q1 end-to-end. | done | 3cc524a | 46 test functions at commit; commit message still says submit_answer, superseded by output_config.format (DECISIONS.md) |
 | 5 | Open-Meteo ingest + `get_weather_stat` → Q3. | done | da3bad8 | 57 test functions at commit; daily_weather rows now: 4380 |
-| 6 | Q2, Q4, follow-ups (conversation history per session). Folded into steps 4, 5 and 7 (tools + loop in 4, follow | folded into 4, 5, 7 | — | Q2 passes live; Q4 fails live (see Gaps) |
+| 6 | Q2, Q4, follow-ups (conversation history per session). Folded into steps 4, 5 and 7 (tools + loop in 4, follow | folded into 4, 5, 7 | — | Q2, Q4 and both follow-ups pass live (see Evals) |
 | 7 | Evals runner. | done | 71d168b | mock: 9/9 cases passed, 33/33 checks passed / live: 9/9 cases passed, 33/33 checks passed |
 | 8 | Frontend wired to `/chat`: example questions (Q1–Q4), New chat, full history per request, structured details p | done | 84633ba | App.tsx: title, 4 example questions, New chat, structured details (type, hubs, tools, assumptions, caveats), header mode from GET /api/health; `npm run build` not run by the generator; visual check: unverified |
 | 9 | README + ARCHITECTURE.md + session export. | partial | 10c3fd0 | session/planning-chat/ empty (claude.ai planning chat, added by the user) |
-| 10 | Bonus: NWS alerts ingest + two-layer score (baseline / current) + scheduled refresh + band-change alert (table | done | pending (this commit) | ingest/nws.py: True; nws_alerts rows: 1142; hub_scores snapshots: 48; alerts (band changes): 0; refresh runs: 4 ok; deploy: not started |
+| 10 | Bonus: NWS alerts ingest + two-layer score (baseline / current) + scheduled refresh + band-change alert (table | done | 1513eff | ingest/nws.py: True; nws_alerts rows: 1150; hub_scores snapshots: 60; alerts (band changes): 0; refresh runs: 5 ok; deploy: not deployed by choice (README Deployment) |
 
 Test counts per commit are `def test_` functions in server/tests at that commit (git grep), not collected pytest items: parametrized tests count once.
 
@@ -56,12 +57,12 @@ Test counts per commit are `def test_` functions in server/tests at that commit 
 
 ```text
 $ cd server; uv run pytest -q
-113 passed in 3.48s
+113 passed in 3.74s
 ```
 
 ### Latest mock eval
 
-File `evals/results/mock_20261218_222637.json` (not committed, gitignored), run at 2026-12-18T22:26:37, model n/a (mock). **mock: 9/9 cases passed, 33/33 checks passed**
+File `evals/results/mock_20261218_223445.json` (not committed, gitignored), run at 2026-12-18T22:34:45, model n/a (mock). **mock: 9/9 cases passed, 33/33 checks passed**
 
 | case | result | seconds | checks | failed check detail |
 |---|---|---|---|---|
@@ -77,7 +78,7 @@ File `evals/results/mock_20261218_222637.json` (not committed, gitignored), run 
 
 ### Latest live eval
 
-File `evals/results/live_20261218_222809.json` (not committed, gitignored), run at 2026-12-18T22:28:09, model claude-sonnet-5-5. **live: 9/9 cases passed, 33/33 checks passed**
+File `evals/results/live_20261218_222809.json` (committed), run at 2026-12-18T22:28:09, model claude-sonnet-5-5. **live: 9/9 cases passed, 33/33 checks passed**
 
 | case | result | seconds | checks | failed check detail |
 |---|---|---|---|---|
@@ -101,11 +102,11 @@ Database: `data/app.db` (gitignored). Schema from `sqlite_master`, columns from 
 |---|---|---|
 | alerts | 0 | id INTEGER PK, hub_id TEXT NOT NULL, created_at TEXT NOT NULL, old_band TEXT, new_band TEXT, baseline_composite REAL, current_composite REAL, reason_json TEXT NOT NULL, webhook_status TEXT NOT NULL |
 | daily_weather | 4,380 | hub_id TEXT PK NOT NULL, date TEXT PK NOT NULL, snowfall_cm REAL, tmin_c REAL, fetched_at TEXT NOT NULL |
-| hub_scores | 48 | hub_id TEXT PK NOT NULL, computed_at TEXT PK NOT NULL, baseline_composite REAL, current_composite REAL, current_band TEXT, dominant_hazard TEXT, completeness REAL NOT NULL, components_json TEXT NOT NULL |
+| hub_scores | 60 | hub_id TEXT PK NOT NULL, computed_at TEXT PK NOT NULL, baseline_composite REAL, current_composite REAL, current_band TEXT, dominant_hazard TEXT, completeness REAL NOT NULL, components_json TEXT NOT NULL |
 | hubs | 12 | hub_id TEXT PK, name TEXT NOT NULL, city TEXT NOT NULL, state TEXT NOT NULL, county_fips TEXT NOT NULL, county_name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, region TEXT NOT NULL, criticality TEXT NOT NULL |
 | nri_county | 22,624 | county_fips TEXT PK NOT NULL, state TEXT NOT NULL, county_name TEXT NOT NULL, nri_ver TEXT NOT NULL, area_sq_mi REAL NOT NULL, hazard_code TEXT PK NOT NULL, afreq REAL, rating TEXT NOT NULL, status TEXT NOT NULL, pctl REAL |
-| nws_alerts | 1,142 | id TEXT PK NOT NULL, county_fips TEXT PK NOT NULL, event TEXT NOT NULL, severity TEXT NOT NULL, onset TEXT, expires TEXT, fetched_at TEXT NOT NULL, raw_json TEXT NOT NULL |
-| refresh_runs | 6 | source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, rows INTEGER |
+| nws_alerts | 1,150 | id TEXT PK NOT NULL, county_fips TEXT PK NOT NULL, event TEXT NOT NULL, severity TEXT NOT NULL, onset TEXT, expires TEXT, fetched_at TEXT NOT NULL, raw_json TEXT NOT NULL |
+| refresh_runs | 7 | source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, rows INTEGER |
 | sqlite_sequence | 0 | name (none), seq (none) |
 
 ### Full DDL (sqlite_master)
@@ -226,9 +227,9 @@ CREATE TABLE sqlite_sequence(name,seq);
 
 | nws_alerts: id | county_fips | event | severity | onset | expires | fetched_at | raw_json |
 |---|---|---|---|---|---|---|---|
-| urn:oid:2.49.0.1.840.0.ff7f030c12fc14b9ff801b3c61f6e367ef... | 12086 | Flood Advisory | Minor | 2026-12-18T15:24:00-05:00 | 2026-12-18T16:30:00-05:00 | 2026-12-18T20:29:49+00:00 | {"headline": "Flood Advisory issued December 18 at 3:24PM... |
-| urn:oid:2.49.0.1.840.0.9fa24fe6ed46d5cd38e0c3eb6ff2b1b4e6... | 77551 | Small Craft Advisory | Minor | 2026-12-19T00:00:00-06:00 | 2026-12-19T04:30:00-06:00 | 2026-12-18T20:29:49+00:00 | {"headline": "Small Craft Advisory issued December 18 at ... |
-| urn:oid:2.49.0.1.840.0.9fa24fe6ed46d5cd38e0c3eb6ff2b1b4e6... | 77553 | Small Craft Advisory | Minor | 2026-12-19T00:00:00-06:00 | 2026-12-19T04:30:00-06:00 | 2026-12-18T20:29:49+00:00 | {"headline": "Small Craft Advisory issued December 18 at ... |
+| urn:oid:2.49.0.1.840.0.e86e1233ae5633b272d54064950bbbb0f3... | 72049 | High Surf Advisory | Minor | 2026-12-18T16:53:00-04:00 | 2026-12-19T01:00:00-04:00 | 2026-12-18T20:56:48+00:00 | {"headline": "High Surf Advisory issued December 18 at 4:... |
+| urn:oid:2.49.0.1.840.0.e86e1233ae5633b272d54064950bbbb0f3... | 72003 | Rip Current Statement | Moderate | 2026-12-18T16:53:00-04:00 | 2026-12-19T01:00:00-04:00 | 2026-12-18T20:56:48+00:00 | {"headline": "Rip Current Statement issued December 18 at... |
+| urn:oid:2.49.0.1.840.0.e86e1233ae5633b272d54064950bbbb0f3... | 72011 | Rip Current Statement | Moderate | 2026-12-18T16:53:00-04:00 | 2026-12-19T01:00:00-04:00 | 2026-12-18T20:56:48+00:00 | {"headline": "Rip Current Statement issued December 18 at... |
 
 | refresh_runs: source | started_at | finished_at | status | rows |
 |---|---|---|---|---|
@@ -374,7 +375,7 @@ erDiagram
 
 | path | git | size |
 |---|---|---|
-| data/app.db | gitignored | 3,702,784 B |
+| data/app.db | gitignored | 3,715,072 B |
 | data/hubs.json | committed | 2,488 B |
 | data/nri_counties_subset.csv | committed | 838,747 B |
 | data/nri_counties_subset.meta.json | committed | 703 B |
@@ -386,7 +387,7 @@ erDiagram
 |---|---|---|---|
 | FEMA National Risk Index (county table) | 7 *_AFREQ + *_RISKR columns (WNTW, ISTM, CWAV, HRCN, IFLD, CFLD, TRND) and AREA, 3232 counties | One-time seed: `python -m app.ingest nri` rebuilds the committed subset from data/raw zip when present | data/nri_counties_subset.meta.json: version 1.20.0 (December 2025), downloaded 2026-12-18, zip sha256 b99dae90a317… |
 | Open-Meteo Archive API | daily snowfall_sum (cm), temperature_2m_min (°C) at hub lat/lon, timezone=auto | On demand on cache miss + CLI prefetch `python -m app.ingest open_meteo --year 2025` | daily_weather.fetched_at per row; tool source string: “Open-Meteo historical archive (reanalysis model data, not station observations)” |
-| NWS api.weather.gov alerts | active alerts per county (geocode.SAME) → current score layer | APScheduler every 1440 min + POST /api/admin/refresh + CLI `python -m app.ingest refresh` | nws_alerts.fetched_at; refresh_runs (source=refresh); 1142 active alert-county rows |
+| NWS api.weather.gov alerts | active alerts per county (geocode.SAME) → current score layer | APScheduler every 1440 min + POST /api/admin/refresh + CLI `python -m app.ingest refresh` | nws_alerts.fetched_at; refresh_runs (source=refresh); 1150 active alert-county rows |
 | data/hubs.json (mock) | 12 hubs, county FIPS mapped manually | Loaded on NRI ingest, validated against NRI county names | hand-written, committed |
 
 ## 4. API
@@ -831,7 +832,7 @@ Example call `compare_hubs({"hub_ids": ["MIA", "HOU"], "hazards": ["hurricane", 
         },
         "... 1 more"
       ],
-      "alerts_fetched_at": "2026-12-18T20:29:51+00:00"
+      "alerts_fetched_at": "2026-12-18T20:56:48+00:00"
     },
     "... 1 more"
   ]
@@ -917,7 +918,7 @@ Example call `get_hub_risk({"hub_id": "DAL"})` → ok, 1,850 bytes; trimmed outp
     "current_band": "Extreme",
     "escalated_groups": [],
     "alerts": [],
-    "alerts_fetched_at": "2026-12-18T20:29:51+00:00"
+    "alerts_fetched_at": "2026-12-18T20:56:48+00:00"
   }
 }
 ```
@@ -1020,7 +1021,7 @@ Example call `get_active_alerts({})` → ok, 577 bytes; trimmed output (lists cu
 ```json
 {
   "source": "NWS active alerts (api.weather.gov), refreshed on a schedule; escalation floors are unc...",
-  "alerts_fetched_at": "2026-12-18T20:29:51+00:00",
+  "alerts_fetched_at": "2026-12-18T20:56:48+00:00",
   "hubs_checked": 12,
   "hubs_with_alerts": [
     {
@@ -1038,7 +1039,7 @@ Example call `get_active_alerts({})` → ok, 577 bytes; trimmed output (lists cu
         },
         "... 1 more"
       ],
-      "alerts_fetched_at": "2026-12-18T20:29:51+00:00"
+      "alerts_fetched_at": "2026-12-18T20:56:48+00:00"
     }
   ]
 }
@@ -1232,7 +1233,8 @@ weather-risk-agent/
 │   │   ├── mock_20261218_191327.json  (gitignored)
 │   │   ├── mock_20261218_191529.json  (gitignored)
 │   │   ├── mock_20261218_192510.json  (gitignored)
-│   │   └── mock_20261218_222637.json  (gitignored)
+│   │   ├── mock_20261218_222637.json  (gitignored)
+│   │   └── mock_20261218_223445.json  (gitignored)
 │   ├── cases.yaml
 │   └── run_evals.py
 ├── scripts/
@@ -1284,7 +1286,7 @@ Effort figures are estimates by the reviewer, not measured. The assignment text 
 | 4 | Assignment deliverables | See “Assignment checklist” below: 3 of 16 items not done. | see checklist |
 | 5 | Eval robustness (minor) | Live runs in evals/results: 7/8, 1/1, 7/8, 7/8, 8/8, 7/8, 8/8, 9/9 (cases passed, oldest first). Live behaviour varies run to run; no partial/missing-data eval case (covered by pytest only). | 15 min per extra live run |
 | 6 | Current-score floors uncalibrated | Severity floors (Extreme 100 / Severe 90 / Moderate 75 / Minor 60) and the event → group map are judgement values; no backtest against outages. | — |
-| 7 | Bonus: deploy | Not started; Open-Meteo non-commercial licence noted in README. | 1–2 h |
+| 7 | Bonus: deploy | Not deployed by choice: no auth/rate limit on a key-paying endpoint (README Deployment). Open-Meteo non-commercial licence noted. | 1–2 h |
 | 8 | Bonus: voice | Not started; PLAN.md lists Voice under Out of scope. | — (out of scope) |
 
 ### Assignment checklist (docs/ASSIGNMENT.md)
@@ -1297,7 +1299,7 @@ Items paraphrase docs/ASSIGNMENT.md (gitignored client text, not copied here); s
 | Ranking / comparison KPI | done | rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles) |
 | Explains its reasoning | done | get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: True |
 | Conversational follow-ups | done | stateless: client sends history; live follow-up cases: followup_chicago_after_q1=True, followup_freezing_after_q3=True |
-| Deterministic scoring | done | scoring.py (pure functions) + tests; pytest: 113 passed in 3.48s |
+| Deterministic scoring | done | scoring.py (pure functions) + tests; pytest: 113 passed in 3.74s |
 | Chat interface | done | App.tsx adapted |
 | Bonus: voice | not started | out of scope in PLAN.md |
 | Bonus: alert on score change | done | APScheduler refresh + POST /api/admin/refresh; band change -> alerts table (+ webhook); alerts rows: 0 |
@@ -1306,6 +1308,6 @@ Items paraphrase docs/ASSIGNMENT.md (gitignored client text, not copied here); s
 | Eval set + runner | done | evals/cases.yaml + evals/run_evals.py --mode mock\|live; mock: 9/9 cases passed, 33/33 checks passed; live: 9/9 cases passed, 33/33 checks passed |
 | Assumptions, uncertainty, scope | done | AgentAnswer assumptions/caveats per answer; README sections Assumptions, Out of scope, Limitations: present |
 | Source + run instructions | done | README “How to run”: present; run.ps1: True |
-| Deploy to a URL (optional) | not started | no deploy config |
+| Deploy to a URL (optional) | not deployed (by choice) | README Deployment: runs locally; public deploy needs auth, rate limit, key spending cap |
 | Design / architecture doc | done | docs/ARCHITECTURE.md: System architecture: yes, Repository structure: yes, Data storage choice: yes |
 | Full AI session log (mandatory) | partial | session/claude-code: 1 transcript(s); session/planning-chat: 0 file(s) (mandatory) |

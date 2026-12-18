@@ -274,7 +274,7 @@ step_status = {
     "3": ("done", commit_of.get("steps 2-3"), f"{len(tool_defs)} tools registered now"),
     "4": ("done", commit_of.get("step 4"), tests_at(commit_of["step 4"]) + " at commit; commit message still says submit_answer, superseded by output_config.format (DECISIONS.md)"),
     "5": ("done", commit_of.get("step 5"), tests_at(commit_of["step 5"]) + f" at commit; daily_weather rows now: {counts.get('daily_weather')}"),
-    "6": ("folded into 4, 5, 7", "—", "Q2 passes live; Q4 fails live (see Gaps)"),
+    "6": ("folded into 4, 5, 7", "—", "Q2, Q4 and both follow-ups pass live (see Evals)"),
     "7": ("done", commit_of.get("step 7"), f"{ev_summary('mock')} / {ev_summary('live')}"),
     "8": (("partial", "— (template from initial commit)", "App.tsx is still the template (“Tel Aviv” hint), shows only `reply`")
           if "Tel Aviv" in (ROOT / "client/src/App.tsx").read_text(encoding="utf-8") else
@@ -289,7 +289,7 @@ step_status = {
            commit_of.get("bonus", "pending (this commit)") if nws_module else "—",
            f"ingest/nws.py: {nws_module}; nws_alerts rows: {counts.get('nws_alerts')}; hub_scores snapshots: "
            f"{counts.get('hub_scores')}; alerts (band changes): {counts.get('alerts', 0)}; refresh runs: "
-           f"{refresh_runs_ok} ok; deploy: not started"),
+           f"{refresh_runs_ok} ok; deploy: not deployed by choice (README Deployment)"),
 }
 for line in plan_steps:
     num, text = line.split(". ", 1)
@@ -460,7 +460,7 @@ CHECKS = [  # ((keyword in ASSIGNMENT.md, our label), status, evidence)
      + ("present" if not {"Assumptions", "Out of scope", "Limitations"} & set(readme_missing) else "missing")),
     (("instructions to run", "Source + run instructions"), "done" if "How to run" not in readme_missing and (ROOT / "run.ps1").exists() else "partial",
      f"README “How to run”: {'present' if 'How to run' not in readme_missing else 'missing'}; run.ps1: {(ROOT / 'run.ps1').exists()}"),
-    (("URL", "Deploy to a URL (optional)"), "not started", "no deploy config"),
+    (("URL", "Deploy to a URL (optional)"), "not deployed (by choice)", "README Deployment: runs locally; public deploy needs auth, rate limit, key spending cap"),
     (("architecture document", "Design / architecture doc"), "done" if arch_exists else "not started",
      "docs/ARCHITECTURE.md: " + (", ".join(f"{k}: {'yes' if k.lower() in arch_text.lower() else 'NO'}"
                                           for k in ("System architecture", "Repository structure", "Data storage choice"))
@@ -510,7 +510,7 @@ gaps = [
      if not (ROOT / "server/src/app/refresh.py").exists() else None),
     (["10b", "Current-score floors uncalibrated", "Severity floors (Extreme 100 / Severe 90 / Moderate 75 / Minor 60) and the "
       "event → group map are judgement values; no backtest against outages.", "—"] if nws_module else None),
-    ["11", "Bonus: deploy", "Not started; Open-Meteo non-commercial licence noted in README.", "1–2 h"],
+    ["11", "Bonus: deploy", "Not deployed by choice: no auth/rate limit on a key-paying endpoint (README Deployment). Open-Meteo non-commercial licence noted.", "1–2 h"],
     ["12", "Bonus: voice", "Not started; PLAN.md lists Voice under Out of scope.", "— (out of scope)"],
 ]
 gaps = [g for g in gaps if g]  # resolved gaps drop out
