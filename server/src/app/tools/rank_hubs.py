@@ -1,7 +1,7 @@
 import sqlite3
 
 from app.models import HubRisk, RankHubsInput, RankHubsOutput
-from app.tools.base import all_hubs, risk
+from app.tools.base import all_hubs, nri_source, only_groups, risk
 
 
 class RankHubs:
@@ -22,7 +22,11 @@ class RankHubs:
             return next(s.score for s in r.hazards if s.group == args.hazard)
 
         risks.sort(key=lambda r: (score(r) is None, -(score(r) or 0.0), r.hub.hub_id))
-        return RankHubsOutput(ranked_by=args.hazard or "composite", region=args.region, results=risks[: args.top_n])
+        top = risks[: args.top_n]
+        if args.hazard is not None:
+            top = [only_groups(r, [args.hazard]) for r in top]
+        return RankHubsOutput(source=nri_source(conn), ranked_by=args.hazard or "composite", region=args.region,
+                              results=top)
 
 
 TOOL = RankHubs()

@@ -2,7 +2,7 @@ import sqlite3
 
 from app.models import CompareHubsInput, CompareHubsOutput
 from app.scoring import GROUPS
-from app.tools.base import resolve_hub, risk
+from app.tools.base import nri_source, only_groups, resolve_hub, risk
 
 
 class CompareHubs:
@@ -15,7 +15,9 @@ class CompareHubs:
 
     def run(self, args: CompareHubsInput, conn: sqlite3.Connection) -> CompareHubsOutput:
         hubs = [risk(conn, resolve_hub(conn, ref)) for ref in args.hub_ids]
-        return CompareHubsOutput(focus=args.hazards or list(GROUPS), hubs=hubs)
+        if args.hazards:
+            hubs = [only_groups(r, args.hazards) for r in hubs]
+        return CompareHubsOutput(source=nri_source(conn), focus=args.hazards or list(GROUPS), hubs=hubs)
 
 
 TOOL = CompareHubs()

@@ -30,6 +30,7 @@ server/                       Python 3.13, FastAPI (port 5080), managed with uv
       service.py              request validation, delegates to ChatClient
       client.py               ChatClient protocol (the mock/real abstraction)
       claude_client.py        Anthropic SDK + tool loop
+      system_prompt.md        system prompt ({today}, {last_year} injected per request)
       mock_client.py          deterministic, rule-based tool calls (for evals/demo without a key)
   tests/                      pytest
 client/                       React + Vite + TS (port 5173), proxies /api -> :5080
@@ -54,7 +55,7 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 - **The agent only calls our tools.** No external API calls, no SQL, no URLs from the LLM. External APIs are touched only in `ingest/`.
 - **The LLM never computes numbers.** Every number in an answer must come from a tool result. Scoring is deterministic and lives in `scoring.py`.
 - **Missing data is never 0.** Mark it with `data_status="missing"`, lower `completeness`, and state it in the answer.
-- **Structured output:** the model must end every turn by calling the `submit_answer` tool, whose input schema is `AgentAnswer` (use `tool_choice: any`; the loop ends on `submit_answer`). Validate with Pydantic. If it is invalid, retry once, then return 502.
+- **Structured output:** every request sends the tools plus `output_config.format` = `AgentAnswer.model_json_schema()` (structured outputs). The model calls tools in intermediate rounds; the loop ends when it stops without `tool_use`, and its final text is the `AgentAnswer` JSON. Validate again with Pydantic. If it is invalid, retry once, then return 502. No `submit_answer` tool and no forced `tool_choice`: `claude-sonnet-5-5` rejects `tool_choice: any` with a 400 (see DECISIONS.md).
 - **Pydantic is the single source of truth:** tool `input_schema` = `Model.model_json_schema()`. Never hand-write JSON schemas.
 - **Conversation:** stateless server. The client sends the full message history each request, which is how follow-ups work.
 

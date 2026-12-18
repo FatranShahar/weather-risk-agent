@@ -101,6 +101,6 @@ def test_hub_risk_lower_bound_and_floored_output() -> None:
     assert hurricane.score is None and hurricane.data_status == "missing"
     assert r.completeness == 0.75 and r.composite_is_lower_bound
     assert r.composite == 99.9 and r.dominant_hazard == "tornado"  # floored, never shown as 100
+    assert r.caveats == [IFLD_CAVEAT]
     flood = next(h for h in r.hazards if h.group == "flood")
-    assert flood.caveats == [IFLD_CAVEAT]
     assert {i.code: i.method for i in flood.inputs} == {"IFLD": "county_reported_events_per_area", "CFLD": "area_weighted_rate"}

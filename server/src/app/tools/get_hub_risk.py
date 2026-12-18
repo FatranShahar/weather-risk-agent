@@ -1,7 +1,7 @@
 import sqlite3
 
-from app.models import GetHubRiskInput, HubRisk
-from app.tools.base import resolve_hub, risk
+from app.models import GetHubRiskInput, GetHubRiskOutput
+from app.tools.base import nri_source, resolve_hub, risk
 
 
 class GetHubRisk:
@@ -13,8 +13,8 @@ class GetHubRisk:
     )
     input_model = GetHubRiskInput
 
-    def run(self, args: GetHubRiskInput, conn: sqlite3.Connection) -> HubRisk:
-        return risk(conn, resolve_hub(conn, args.hub_id))
+    def run(self, args: GetHubRiskInput, conn: sqlite3.Connection) -> GetHubRiskOutput:
+        return GetHubRiskOutput(source=nri_source(conn), risk=risk(conn, resolve_hub(conn, args.hub_id)))
 
 
 TOOL = GetHubRisk()

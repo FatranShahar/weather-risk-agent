@@ -64,7 +64,7 @@ External APIs ──> ingest (CLI / scheduled) ──> SQLite
 React chat UI ──> FastAPI /chat ──> Agent loop ──> Tools (Python fns) ──> services/scoring ──> SQLite
                                      │   ▲
                                      ▼   │
-                                  Anthropic API (tool use, forced final `submit_answer`)
+                                  Anthropic API (tool use + structured output: final answer = AgentAnswer JSON)
 ```
 - The agent never calls external APIs, never writes SQL, never computes numbers. It only calls the tools below.
 - Every number in an answer comes from a tool result.
@@ -94,17 +94,18 @@ DataStatus  = Literal["ok","missing","stale","not_applicable"]
 Hub: hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality
 Method      = Literal["area_weighted_rate","county_reported_events_per_area"]
 HazardInput: code, afreq, pctl, rating, data_status, method      # method is per input: flood mixes IFLD and CFLD
-HazardScore: group, score: float|None, data_status, inputs: list[HazardInput], caveats: list[str]
-HubRisk: hub: Hub, hazards: list[HazardScore], composite, composite_is_lower_bound, dominant_hazard, completeness
+HazardScore: group, score: float|None, data_status, inputs: list[HazardInput]
+HubRisk: hub: Hub, hazards: list[HazardScore], composite, composite_is_lower_bound, dominant_hazard, completeness, caveats: list[str]
+Every tool output has one top-level `source` string. rank_hubs(hazard=…) and compare_hubs(hazards=…) return only the requested groups in `hazards`; composite, dominant_hazard and caveats still cover all groups. get_hub_risk returns {source, risk: HubRisk} with all groups.
 
 Tools:
 list_hubs(region: str|None) -> list[Hub]
 rank_hubs(region: str|None, hazard: HazardGroup|None, top_n: int=5) -> list[HubRisk] (sorted)
 compare_hubs(hub_ids: list[str] (2..5), hazards: list[HazardGroup]|None) -> list[HubRisk]
-get_hub_risk(hub_id: str) -> HubRisk
+get_hub_risk(hub_id: str) -> {source, risk: HubRisk}
 get_weather_stat(hub_id: str, metric: Literal["snow_days_pct","freeze_days_pct","heavy_precip_days_pct"], year: int) -> {value, numerator, denominator, missing_days, source}
 
-AgentAnswer (forced final tool `submit_answer`):
+AgentAnswer (final answer via output_config.format = AgentAnswer JSON schema):
 answer: str
 question_type: Literal["rank","compare","stat","explain","out_of_scope"]
 hubs_referenced: list[str]
@@ -119,7 +120,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 1. hubs.json + SQLite schema + NRI ingest + percentile computation. Ingest reads the committed `data/nri_counties_subset.csv` (rebuilt from `data/raw/NRI_Table_Counties.zip` when present) and fails if a hub's FIPS is not in NRI or its `county_name` doesn't match.
 2. scoring.py + unit tests (incl. missing data, ties).
 3. Tools + tests without the LLM.
-4. Agent loop + `submit_answer` → vertical slice: Q1 end-to-end.
+4. Agent loop + structured final answer (AgentAnswer) → vertical slice: Q1 end-to-end.
 5. Open-Meteo ingest + `get_weather_stat` → Q3.
 6. Q2, Q4, follow-ups (conversation history per session).
 7. Evals runner.

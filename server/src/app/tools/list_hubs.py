@@ -1,7 +1,7 @@
 import sqlite3
 
 from app.models import ListHubsInput, ListHubsOutput
-from app.tools.base import all_hubs
+from app.tools.base import HUBS_SOURCE, all_hubs
 
 
 class ListHubs:
@@ -13,7 +13,7 @@ class ListHubs:
     input_model = ListHubsInput
 
     def run(self, args: ListHubsInput, conn: sqlite3.Connection) -> ListHubsOutput:
-        return ListHubsOutput(hubs=all_hubs(conn, args.region))
+        return ListHubsOutput(source=HUBS_SOURCE, hubs=all_hubs(conn, args.region))
 
 
 TOOL = ListHubs()

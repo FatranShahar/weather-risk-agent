@@ -80,6 +80,11 @@ def fetch_hubs(conn: sqlite3.Connection, region: str | None = None) -> list[sqli
     return conn.execute(sql, (region,) if region else ()).fetchall()
 
 
+def nri_release(conn: sqlite3.Connection) -> str:
+    row = conn.execute("SELECT group_concat(DISTINCT nri_ver) FROM nri_county").fetchone()
+    return row[0] or "unknown"
+
+
 def fetch_nri(conn: sqlite3.Connection, county_fips: str) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT hazard_code, afreq, pctl, rating, status FROM nri_county WHERE county_fips = ?", (county_fips,)

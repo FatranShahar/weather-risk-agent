@@ -1,0 +1,100 @@
+"""ClaudeClient tool loop with a fake Anthropic client (no network)."""
+
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from app.chat.claude_client import OUTPUT_FORMAT, ClaudeClient
+from app.chat.client import UpstreamError
+from app.models import AgentAnswer, ChatMessage
+
+VALID = AgentAnswer(answer="MSP is most exposed.", question_type="rank", hubs_referenced=["MSP"],
+                    tools_used=["made_up"], assumptions=[], caveats=[]).model_dump_json()
+
+
+def text(s: str, stop: str = "end_turn") -> SimpleNamespace:
+    return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="text", text=s)])
+
+
+def tool_use(name: str, args: dict[str, Any], id_: str = "tu_1") -> SimpleNamespace:
+    return SimpleNamespace(stop_reason="tool_use",
+                           content=[SimpleNamespace(type="tool_use", id=id_, name=name, input=args)])
+
+
+class FakeAnthropic:
+    def __init__(self, responses: list[SimpleNamespace]) -> None:
+        self.responses, self.requests = list(responses), []
+        self.messages = self
+
+    def create(self, **kwargs: Any) -> SimpleNamespace:
+        self.requests.append(copy.deepcopy(kwargs))
+        return self.responses.pop(0)
+
+
+def run(db_path: Path, responses: list[SimpleNamespace]) -> tuple[FakeAnthropic, Any]:
+    fake = FakeAnthropic(responses)
+    client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=3)  # type: ignore[arg-type]
+    try:
+        return fake, client.answer([ChatMessage(role="user", content="Which Midwest hubs are most exposed to winter?")])
+    except UpstreamError as e:
+        return fake, e
+
+
+def test_tool_round_then_valid_answer(db_path: Path) -> None:
+    fake, answer = run(db_path, [tool_use("rank_hubs", {"region": "Midwest", "hazard": "winter"}), text(VALID)])
+    assert isinstance(answer, AgentAnswer)
+    assert answer.tools_used == ["rank_hubs"]  # recorded from real calls, not the model's "made_up"
+    first, second = fake.requests
+    assert first["output_config"] == OUTPUT_FORMAT and "tool_choice" not in first
+    assert {t["name"] for t in first["tools"]} == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk"}
+    results = second["messages"][-1]["content"]
+    assert second["messages"][-1]["role"] == "user" and len(results) == 1
+    assert results[0]["tool_use_id"] == "tu_1" and results[0]["is_error"] is False
+    assert json.loads(results[0]["content"])["ranked_by"] == "winter"
+
+
+def test_invalid_answer_retried_once_then_502(db_path: Path) -> None:
+    fake, err = run(db_path, [text('{"answer": "x"}'), text("not json")])
+    assert isinstance(err, UpstreamError) and "after one retry" in str(err)
+    assert len(fake.requests) == 2
+    assert "invalid" in fake.requests[1]["messages"][-1]["content"]
+
+
+def test_invalid_answer_then_valid_on_retry(db_path: Path) -> None:
+    fake, answer = run(db_path, [text("{}"), text(VALID)])
+    assert isinstance(answer, AgentAnswer) and len(fake.requests) == 2
+
+
+def test_truncated_answer_counts_as_invalid(db_path: Path) -> None:
+    _, err = run(db_path, [text(VALID[:20], stop="max_tokens"), text(VALID[:20], stop="max_tokens")])
+    assert isinstance(err, UpstreamError) and "max_tokens" in str(err)
+
+
+def test_tool_error_passed_back_with_is_error(db_path: Path) -> None:
+    fake, answer = run(db_path, [tool_use("get_hub_risk", {"hub_id": "Boise"}), text(VALID)])
+    assert isinstance(answer, AgentAnswer)
+    result = fake.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] is True and json.loads(result["content"])["error"] == "unknown_hub"
+
+
+def test_tool_round_cap_gives_502(db_path: Path) -> None:
+    _, err = run(db_path, [tool_use("list_hubs", {}, f"tu_{i}") for i in range(4)])
+    assert isinstance(err, UpstreamError) and "tool rounds" in str(err)
+
+
+def test_refusal_gives_502(db_path: Path) -> None:
+    _, err = run(db_path, [SimpleNamespace(stop_reason="refusal", content=[])])
+    assert isinstance(err, UpstreamError)
+
+
+@pytest.mark.parametrize("today, year", [("2026-12-18", "2025"), ("2027-01-02", "2026")])
+def test_system_prompt_injects_dates(today: str, year: str) -> None:
+    from datetime import date
+
+    from app.chat.claude_client import system_prompt
+    p = system_prompt(date.fromisoformat(today))
+    assert f"Today is {today}" in p and f"calendar year, {year}" in p and "{" not in p.split("## Final")[0]

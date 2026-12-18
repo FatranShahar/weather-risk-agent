@@ -11,6 +11,10 @@ DATA_DIR = REPO_ROOT / "data"
 load_dotenv(REPO_ROOT / ".env")
 
 DB_PATH = Path(os.environ.get("DB_PATH") or DATA_DIR / "app.db")
+HAS_ANTHROPIC_KEY = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())  # mock/real switch (main.py)
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or "claude-sonnet-5-5"
+CLAUDE_MAX_TOKENS = int(os.environ.get("CLAUDE_MAX_TOKENS") or 2048)
+CLAUDE_MAX_TOOL_ROUNDS = int(os.environ.get("CLAUDE_MAX_TOOL_ROUNDS") or 6)
 DOMINANT_TIE_ORDER = ("winter", "hurricane", "flood", "tornado")  # dominant_hazard tie-break
 HUBS_PATH = DATA_DIR / "hubs.json"
 NRI_ZIP_PATH = DATA_DIR / "raw" / "NRI_Table_Counties.zip"

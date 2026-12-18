@@ -26,6 +26,20 @@ class ToolError(Exception):
         self.error, self.message, self.details = error, message, details or {}
 
 
+HUBS_SOURCE = "Company hub list (data/hubs.json, mock); each hub mapped to one county FIPS"
+
+
+def nri_source(conn: sqlite3.Connection) -> str:
+    return (f"FEMA National Risk Index, {db.nri_release(conn)} release, county table. Scores are national "
+            "percentiles across US counties (0-100), computed by this app; a prioritization indicator, "
+            "not a probability of loss.")
+
+
+def only_groups(r: HubRisk, groups: list[str]) -> HubRisk:
+    """Keep only the requested hazard groups; composite, dominant and caveats still cover all groups."""
+    return r.model_copy(update={"hazards": [h for h in r.hazards if h.group in groups]})
+
+
 def all_hubs(conn: sqlite3.Connection, region: str | None = None) -> list[Hub]:
     return [Hub.model_validate(dict(r)) for r in db.fetch_hubs(conn, region)]
 

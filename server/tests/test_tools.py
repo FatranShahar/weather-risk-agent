@@ -18,6 +18,11 @@ def test_q1_midwest_winter_top_is_msp_or_chi(conn: sqlite3.Connection) -> None:
     assert out.results[0].hub.hub_id in {"MSP", "CHI"}
     scores = [_group(r, "winter") for r in out.results]
     assert scores == sorted(scores, reverse=True)
+    # trimmed to the ranked group; composite, dominant and caveats still cover all groups
+    assert all([h.group for h in r.hazards] == ["winter"] for r in out.results)
+    chi = next(r for r in out.results if r.hub.hub_id == "CHI")
+    assert chi.dominant_hazard == "tornado" and chi.composite == 97.5 and chi.caveats
+    assert "December 2025" in out.source
 
 
 def test_q2_miami_hurricane_above_houston(conn: sqlite3.Connection) -> None:
@@ -25,12 +30,15 @@ def test_q2_miami_hurricane_above_houston(conn: sqlite3.Connection) -> None:
     mia, hou = out.hubs
     assert (mia.hub.hub_id, hou.hub.hub_id) == ("MIA", "HOU")
     assert _group(mia, "hurricane") > _group(hou, "hurricane")
+    assert all({h.group for h in r.hazards} == {"hurricane", "flood"} for r in out.hubs)
 
 
 def test_q4_dallas_dominant_is_tornado(conn: sqlite3.Connection) -> None:
     out = get_hub_risk.TOOL.run(GetHubRiskInput(hub_id="DAL"), conn)
-    assert out.dominant_hazard == "tornado"
-    assert out.completeness == 1.0 and not out.composite_is_lower_bound
+    assert out.risk.dominant_hazard == "tornado"
+    assert out.risk.completeness == 1.0 and not out.risk.composite_is_lower_bound
+    assert {h.group for h in out.risk.hazards} == {"winter", "hurricane", "flood", "tornado"}  # stays full
+    assert "National Risk Index" in out.source
 
 
 def test_scores_never_show_100(conn: sqlite3.Connection) -> None:

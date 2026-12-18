@@ -1,14 +1,15 @@
-"""All Pydantic models: domain, tool I/O."""
+"""All Pydantic models: domain, tool I/O, agent answer, chat DTOs."""
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 DataStatus = Literal["ok", "missing", "stale", "not_applicable"]
 Region = Literal["Midwest", "Northeast", "South", "West"]  # US Census regions
 HazardGroup = Literal["winter", "hurricane", "flood", "tornado"]
 HazardCode = Literal["WNTW", "ISTM", "CWAV", "HRCN", "IFLD", "CFLD", "TRND"]
 Method = Literal["area_weighted_rate", "county_reported_events_per_area"]
+QuestionType = Literal["rank", "compare", "stat", "explain", "out_of_scope"]
 
 
 class Hub(BaseModel):
@@ -38,7 +39,6 @@ class HazardScore(BaseModel):
     score: float | None = Field(description="0-100, floored to 1 decimal; null when the group is missing")
     data_status: DataStatus
     inputs: list[HazardInput]
-    caveats: list[str]
 
 
 class HubRisk(BaseModel):
@@ -48,6 +48,7 @@ class HubRisk(BaseModel):
     composite_is_lower_bound: bool = Field(description="true when completeness < 1")
     dominant_hazard: HazardGroup | None
     completeness: float = Field(description="available groups / total groups")
+    caveats: list[str] = Field(description="caveats for this hub's inputs; pass them on to the answer")
 
 
 class ToolErrorBody(BaseModel):
@@ -63,6 +64,7 @@ class ListHubsInput(BaseModel):
 
 
 class ListHubsOutput(BaseModel):
+    source: str
     hubs: list[Hub]
 
 
@@ -73,9 +75,13 @@ class RankHubsInput(BaseModel):
 
 
 class RankHubsOutput(BaseModel):
+    source: str
     ranked_by: Literal["composite", "winter", "hurricane", "flood", "tornado"]
     region: Region | None
-    results: list[HubRisk] = Field(description="highest first; hubs whose ranked score is missing come last")
+    results: list[HubRisk] = Field(
+        description="highest first; hubs whose ranked score is missing come last. When ranked by a hazard, "
+        "`hazards` holds only that group; composite, dominant_hazard and caveats still cover all groups."
+    )
 
 
 class CompareHubsInput(BaseModel):
@@ -84,9 +90,47 @@ class CompareHubsInput(BaseModel):
 
 
 class CompareHubsOutput(BaseModel):
+    source: str
     focus: list[HazardGroup]
-    hubs: list[HubRisk] = Field(description="full risk per hub, in the order requested")
+    hubs: list[HubRisk] = Field(
+        description="per hub, in the order requested. `hazards` holds only the focus groups; composite, "
+        "dominant_hazard and caveats still cover all groups."
+    )
 
 
 class GetHubRiskInput(BaseModel):
     hub_id: str = Field(description="hub id or exact city name")
+
+
+class GetHubRiskOutput(BaseModel):
+    source: str
+    risk: HubRisk = Field(description="full breakdown, all hazard groups")
+
+
+# --- agent output (structured output schema for the final turn) ---
+
+class AgentAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # additionalProperties: false, required by structured outputs
+
+    answer: str = Field(description="Answer for the analyst. Every number in it must appear in a tool result.")
+    question_type: QuestionType
+    hubs_referenced: list[str] = Field(description="hub_ids mentioned in the answer")
+    tools_used: list[str] = Field(description="names of the tools called for this answer")
+    assumptions: list[str]
+    caveats: list[str] = Field(description="include every caveat string returned by the tools that applies")
+
+
+# --- chat API DTOs ---
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1)
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    structured: AgentAnswer

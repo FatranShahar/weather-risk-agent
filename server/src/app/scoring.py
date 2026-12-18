@@ -92,8 +92,7 @@ def hub_risk(
             data_status=group_status([nri[c][3] for c in codes]),
             inputs=[HazardInput(code=c, afreq=nri[c][0], pctl=floor1(nri[c][1]), rating=nri[c][2],
                                 data_status=nri[c][3], method=METHOD[c]) for c in codes],
-            caveats=[IFLD_CAVEAT] if "IFLD" in codes else [],
         ))
     comp, dominant, completeness = composite(scores, tie_order)
     return HubRisk(hub=hub, hazards=hazards, composite=floor1(comp), composite_is_lower_bound=completeness < 1,
-                   dominant_hazard=dominant, completeness=completeness)
+                   dominant_hazard=dominant, completeness=completeness, caveats=[IFLD_CAVEAT])
