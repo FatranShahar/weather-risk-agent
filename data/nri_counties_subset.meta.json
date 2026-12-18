@@ -1,0 +1,30 @@
+{
+  "source_url": "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload/NRI_Table_Counties/NRI_Table_Counties.zip",
+  "version": "1.20.0",
+  "nri_ver": [
+    "December 2025"
+  ],
+  "download_date": "2026-12-18",
+  "zip_sha256": "b99dae90a317b16630d7f9b1faa4a2784d5ca458761c1d3ab9646f046df9d072",
+  "rows": 3232,
+  "columns": [
+    "STCOFIPS",
+    "STATEABBRV",
+    "COUNTY",
+    "NRI_VER",
+    "WNTW_AFREQ",
+    "ISTM_AFREQ",
+    "CWAV_AFREQ",
+    "HRCN_AFREQ",
+    "IFLD_AFREQ",
+    "CFLD_AFREQ",
+    "TRND_AFREQ",
+    "WNTW_RISKR",
+    "ISTM_RISKR",
+    "CWAV_RISKR",
+    "HRCN_RISKR",
+    "IFLD_RISKR",
+    "CFLD_RISKR",
+    "TRND_RISKR"
+  ]
+}

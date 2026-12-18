@@ -1,0 +1,14 @@
+[
+  {"hub_id": "CHI", "name": "Chicago Hub", "city": "Chicago", "state": "IL", "county_fips": "17031", "county_name": "Cook", "lat": 41.8781, "lon": -87.6298, "region": "Midwest", "criticality": "high"},
+  {"hub_id": "IND", "name": "Indianapolis Hub", "city": "Indianapolis", "state": "IN", "county_fips": "18097", "county_name": "Marion", "lat": 39.7684, "lon": -86.1581, "region": "Midwest", "criticality": "medium"},
+  {"hub_id": "CMH", "name": "Columbus Hub", "city": "Columbus", "state": "OH", "county_fips": "39049", "county_name": "Franklin", "lat": 39.9612, "lon": -82.9988, "region": "Midwest", "criticality": "medium"},
+  {"hub_id": "MSP", "name": "Minneapolis Hub", "city": "Minneapolis", "state": "MN", "county_fips": "27053", "county_name": "Hennepin", "lat": 44.9778, "lon": -93.2650, "region": "Midwest", "criticality": "medium"},
+  {"hub_id": "MCI", "name": "Kansas City Hub", "city": "Kansas City", "state": "MO", "county_fips": "29095", "county_name": "Jackson", "lat": 39.0997, "lon": -94.5786, "region": "Midwest", "criticality": "low"},
+  {"hub_id": "MIA", "name": "Miami Hub", "city": "Miami", "state": "FL", "county_fips": "12086", "county_name": "Miami-Dade", "lat": 25.7617, "lon": -80.1918, "region": "South", "criticality": "high"},
+  {"hub_id": "HOU", "name": "Houston Hub", "city": "Houston", "state": "TX", "county_fips": "48201", "county_name": "Harris", "lat": 29.7604, "lon": -95.3698, "region": "South", "criticality": "high"},
+  {"hub_id": "DAL", "name": "Dallas Hub", "city": "Dallas", "state": "TX", "county_fips": "48113", "county_name": "Dallas", "lat": 32.7767, "lon": -96.7970, "region": "South", "criticality": "high"},
+  {"hub_id": "ATL", "name": "Atlanta Hub", "city": "Atlanta", "state": "GA", "county_fips": "13121", "county_name": "Fulton", "lat": 33.7490, "lon": -84.3880, "region": "South", "criticality": "medium"},
+  {"hub_id": "MEM", "name": "Memphis Hub", "city": "Memphis", "state": "TN", "county_fips": "47157", "county_name": "Shelby", "lat": 35.1495, "lon": -90.0490, "region": "South", "criticality": "medium"},
+  {"hub_id": "DEN", "name": "Denver Hub", "city": "Denver", "state": "CO", "county_fips": "08031", "county_name": "Denver", "lat": 39.7392, "lon": -104.9903, "region": "West", "criticality": "medium"},
+  {"hub_id": "ONT", "name": "Inland Empire Hub", "city": "Ontario", "state": "CA", "county_fips": "06071", "county_name": "San Bernardino", "lat": 34.0633, "lon": -117.6509, "region": "West", "criticality": "low"}
+]

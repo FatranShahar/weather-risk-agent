@@ -17,6 +17,7 @@ Logistics company with regional distribution hubs across the US. Analysts choose
 - Score is a **prioritization indicator**, not a probability of damage or loss.
 - "Midwest" = US Census Midwest region (IL, IN, MI, OH, WI, IA, KS, MN, MO, NE, ND, SD).
 - Hub exposure = exposure of its county.
+- Flood mixes two time bases: IFLD_AFREQ is an annualized frequency from 1996–2023 events, while CFLD_AFREQ is a probability from a single 2025 dataset (`NRI_HazardInfo.csv` FrequencyModel). Each is converted to a national percentile before the `max`, so the scales line up, but the inputs differ in kind.
 
 ## Data sources
 | Source | Use | MVP | Refresh |
@@ -43,6 +44,14 @@ completeness = available_groups / total_groups
 - National percentile, not min-max over hubs: absolute and stable, and it doesn't shift when hubs are added.
 - `max`, not a weighted mean: a single extreme hazard is not diluted, and no weights need defending.
 - Missing group → excluded, `data_status="missing"`. If completeness < 1, composite is a **lower bound** and must be stated as one. Missing data is never 0.
+- **Status comes from the NRI `*_RISKR` rating, not from the value** (a blank or 0 value is ambiguous). The rating only detects two cases:
+  | `*_RISKR` | value used | status | in scoring / percentile population |
+  |---|---|---|---|
+  | Not Applicable | 0 | `not_applicable` | yes (counts as available) |
+  | Insufficient Data | none | `missing` | no |
+  | any other rating, incl. No Rating | as given | `ok` | yes |
+  "No Rating" is about risk/EAL, not events: 72 county-hazard cells carry a non-zero frequency under it, so it must not be read as 0.
+- **Percentile:** `pctl(x) = 100 × count(value < x) / N`, per hazard, over the N non-missing counties. The lowest value (0) → 0, the max is < 100, ties get the same pctl.
 - Open-Meteo does **not** feed the score. It is evidence/statistics only, so all groups use one consistent method.
 
 ## Architecture
@@ -66,8 +75,8 @@ Pydantic models are the single source of truth: tool input schemas, validation a
 ## Storage — SQLite
 Sources are flat/tabular, queries are FIPS joins and aggregates, single user, zero setup, runs anywhere in the interview. No vector DB: there is no unstructured text to retrieve.
 ```
-hubs(hub_id, name, city, state, county_fips, lat, lon, region, criticality)
-nri_county(county_fips, state, county_name, hazard_code, afreq, pctl)   -- long format
+hubs(hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality)
+nri_county(county_fips, state, county_name, nri_ver, hazard_code, afreq, rating, status, pctl)   -- long format
 daily_weather(hub_id, date, snowfall_cm, precip_mm, tmin_c, tmax_c)     -- cache
 nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)
 hub_scores(hub_id, computed_at, composite, dominant_hazard, completeness, components_json)
@@ -77,9 +86,9 @@ refresh_runs(source, started_at, finished_at, status, rows)
 ## Schemas (Pydantic, sketch)
 ```
 HazardGroup = Literal["winter","hurricane","flood","tornado"]
-DataStatus  = Literal["ok","missing","stale"]
+DataStatus  = Literal["ok","missing","stale","not_applicable"]
 
-Hub: hub_id, name, city, state, county_fips, lat, lon, region, criticality
+Hub: hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality
 HazardScore: group, score: float|None, inputs: dict[str,float|None], data_status
 HubRisk: hub: Hub, hazards: list[HazardScore], composite, dominant_hazard, completeness, computed_at
 
@@ -102,7 +111,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 
 ## Build order (backend first, vertical slice first)
 0. **API smoke test**: NRI CSV download + columns, Open-Meteo Denver 2025, NWS alerts with User-Agent.
-1. hubs.json + SQLite schema + NRI ingest + percentile computation.
+1. hubs.json + SQLite schema + NRI ingest + percentile computation. Ingest reads the committed `data/nri_counties_subset.csv` (rebuilt from `data/raw/NRI_Table_Counties.zip` when present) and fails if a hub's FIPS is not in NRI or its `county_name` doesn't match.
 2. scoring.py + unit tests (incl. missing data, ties).
 3. Tools + tests without the LLM.
 4. Agent loop + `submit_answer` → vertical slice: Q1 end-to-end.

@@ -1,0 +1,21 @@
+"""Settings from env (repo-root .env is loaded). Paths default to the repo's data/ folder."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parents[3]  # server/src/app/config.py -> repo root
+DATA_DIR = REPO_ROOT / "data"
+
+load_dotenv(REPO_ROOT / ".env")
+
+DB_PATH = Path(os.environ.get("DB_PATH") or DATA_DIR / "app.db")
+HUBS_PATH = DATA_DIR / "hubs.json"
+NRI_ZIP_PATH = DATA_DIR / "raw" / "NRI_Table_Counties.zip"
+NRI_SUBSET_PATH = DATA_DIR / "nri_counties_subset.csv"
+NRI_META_PATH = DATA_DIR / "nri_counties_subset.meta.json"
+NRI_SOURCE_URL = (
+    "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload/"
+    "NRI_Table_Counties/NRI_Table_Counties.zip"
+)
