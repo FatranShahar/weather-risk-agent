@@ -6,6 +6,7 @@ tool_choice "any", so there is no submit_answer tool; see DECISIONS.md.) Pydanti
 again; one corrective retry, then UpstreamError (502).
 """
 
+import json
 import logging
 import sqlite3
 from datetime import date
@@ -23,6 +24,7 @@ from app.tools import registry
 log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (Path(__file__).parent / "system_prompt.md").read_text(encoding="utf-8")
+REPEAT_NOTE = "Already called with these arguments; result unchanged. Use it to answer."
 OUTPUT_FORMAT = {"format": {"type": "json_schema", "schema": AgentAnswer.model_json_schema()}}
 
 
@@ -92,17 +94,33 @@ class ClaudeClient:
 
 
 def _run_tools(content: list[Any], conn: sqlite3.Connection, trace: list[ToolCall], round_: int) -> list[dict[str, Any]]:
-    """One tool_result per tool_use, all in one user message; failures go back with is_error."""
+    """One tool_result per tool_use, all in one user message; failures go back with is_error.
+
+    Loop guard: a call with the same name and identical args as an earlier call in this request is not re-executed;
+    the earlier result goes back unchanged, preceded by REPEAT_NOTE (the model sometimes re-calls in a loop)."""
     results = []
     text = "".join(b.text for b in content if b.type == "text")
     for block in content:
         if block.type == "tool_use":
-            output, is_error = registry.call(block.name, block.input, conn)
+            earlier = next((c for c in trace if not c.repeat and c.name == block.name and _key(c.input) == _key(block.input)), None)
+            if earlier is not None:
+                output, is_error = earlier.output, earlier.is_error
+                result_content: str | list[dict[str, str]] = [{"type": "text", "text": REPEAT_NOTE},
+                                                               {"type": "text", "text": output}]
+            else:
+                output, is_error = registry.call(block.name, block.input, conn)
+                result_content = output
             trace.append(ToolCall(name=block.name, input=block.input, output=output, is_error=is_error,
-                                  round=round_, model_text=text))
-            log.info("tool %s(%s) -> %s bytes%s", block.name, block.input, len(output), " ERROR" if is_error else "")
-            results.append({"type": "tool_result", "tool_use_id": block.id, "content": output, "is_error": is_error})
+                                  round=round_, model_text=text, repeat=earlier is not None))
+            log.info("tool %s(%s) -> %s bytes%s%s", block.name, block.input, len(output),
+                     " ERROR" if is_error else "", " (repeat, not re-executed)" if earlier else "")
+            results.append({"type": "tool_result", "tool_use_id": block.id, "content": result_content,
+                            "is_error": is_error})
     return results
+
+
+def _key(args: dict[str, Any]) -> str:
+    return json.dumps(args, sort_keys=True, separators=(",", ":"))
 
 
 def _parse(response: Any) -> AgentAnswer:

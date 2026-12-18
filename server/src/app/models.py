@@ -183,6 +183,7 @@ class ToolCall(BaseModel):
     is_error: bool
     round: int = Field(default=1, description="model response (tool round) that requested this call, from 1")
     model_text: str = Field(default="", description="text the model wrote in that same response, if any")
+    repeat: bool = Field(default=False, description="same name + args as an earlier call: not re-executed")
 
 
 class AgentResult(BaseModel):

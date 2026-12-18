@@ -120,3 +120,44 @@ def test_trace_records_calls_and_outputs(db_path: Path) -> None:
     (call,) = result.trace
     assert (call.name, call.input, call.is_error) == ("get_hub_risk", {"hub_id": "Boise"}, True)
     assert call.output == fake.requests[1]["messages"][-1]["content"][0]["content"]  # exactly what the model saw
+
+
+def test_loop_guard_returns_earlier_result_without_re_executing(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.chat import claude_client
+    from app.tools import registry
+
+    executed: list[str] = []
+    real_call = registry.call
+
+    def counting_call(name: str, raw: dict[str, Any], conn: Any) -> tuple[str, bool]:
+        executed.append(name)
+        return real_call(name, raw, conn)
+
+    monkeypatch.setattr(claude_client.registry, "call", counting_call)
+    args = {"region": "Midwest", "hazard": "winter"}
+    same_args_reordered = {"hazard": "winter", "region": "Midwest"}
+    fake = FakeAnthropic([tool_use("rank_hubs", args, "tu_1"), tool_use("rank_hubs", same_args_reordered, "tu_2"),
+                          tool_use("rank_hubs", {"region": "South"}, "tu_3"), text(VALID)])
+    client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=6)  # type: ignore[arg-type]
+    result = client.answer([ChatMessage(role="user", content="Which Midwest hubs are most exposed to winter?")])
+
+    assert executed == ["rank_hubs", "rank_hubs"]  # the repeat was not re-executed; different args were
+    assert [c.repeat for c in result.trace] == [False, True, False]
+    assert result.trace[1].output == result.trace[0].output
+    repeat_result = fake.requests[2]["messages"][-1]["content"][0]
+    assert repeat_result["tool_use_id"] == "tu_2" and repeat_result["is_error"] is False
+    assert repeat_result["content"][0]["text"] == claude_client.REPEAT_NOTE
+    assert repeat_result["content"][1]["text"] == result.trace[0].output
+
+
+def test_loop_guard_repeats_errors_too(db_path: Path) -> None:
+    fake = FakeAnthropic([tool_use("get_hub_risk", {"hub_id": "Boise"}, "tu_1"),
+                          tool_use("get_hub_risk", {"hub_id": "Boise"}, "tu_2"), text(VALID)])
+    client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=6)  # type: ignore[arg-type]
+    trace = client.answer([ChatMessage(role="user", content="Risk for the Boise hub?")]).trace
+    assert [(c.is_error, c.repeat) for c in trace] == [(True, False), (True, True)]
+
+
+def test_round_cap_still_applies_to_repeats(db_path: Path) -> None:
+    _, err = run(db_path, [tool_use("list_hubs", {}, f"tu_{i}") for i in range(4)])  # cap 3 in run()
+    assert isinstance(err, UpstreamError) and [c.repeat for c in err.trace] == [False, True, True]
