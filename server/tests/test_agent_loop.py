@@ -86,6 +86,17 @@ def test_tool_error_passed_back_with_is_error(db_path: Path) -> None:
 def test_tool_round_cap_gives_502(db_path: Path) -> None:
     _, err = run(db_path, [tool_use("list_hubs", {}, f"tu_{i}") for i in range(4)])
     assert isinstance(err, UpstreamError) and "tool rounds" in str(err)
+    # the calls made before the failure travel with the error, numbered by round
+    assert [(c.name, c.round) for c in err.trace] == [("list_hubs", 1), ("list_hubs", 2), ("list_hubs", 3)]
+
+
+def test_trace_records_model_text_of_the_round(db_path: Path) -> None:
+    response = tool_use("list_hubs", {})
+    response.content.insert(0, SimpleNamespace(type="text", text="Let me look up the hubs."))
+    fake = FakeAnthropic([response, text(VALID)])
+    client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=3)  # type: ignore[arg-type]
+    (call,) = client.answer([ChatMessage(role="user", content="List hubs")]).trace
+    assert call.model_text == "Let me look up the hubs." and call.round == 1
 
 
 def test_refusal_gives_502(db_path: Path) -> None:

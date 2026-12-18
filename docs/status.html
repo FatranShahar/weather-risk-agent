@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather Risk Agent: status review</title><style>
+    :root{--fg:#1d2433;--muted:#5b6475;--line:#dde2ea;--bg:#fff;--soft:#f5f7fa;--accent:#2d5bd7;--ok:#1d7a46;--bad:#b3261e}
+    *{box-sizing:border-box} body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+    nav{position:sticky;top:0;background:#fffffff2;border-bottom:1px solid var(--line);padding:.6rem 2rem;display:flex;gap:1.25rem;flex-wrap:wrap;z-index:2}
+    nav a{color:var(--accent);text-decoration:none;font-size:14px}
+    main{max-width:1180px;margin:0 auto;padding:1.5rem 2rem 4rem}
+    h1{font-size:1.7rem;margin:.5rem 0} h2{margin-top:2.6rem;padding-top:.6rem;border-top:2px solid var(--line)} h3{margin-top:1.8rem} h4{margin:1.5rem 0 .3rem;font-family:ui-monospace,Consolas,monospace}
+    p{max-width:75ch} code{font:13px ui-monospace,Consolas,monospace;background:var(--soft);padding:.05rem .3rem;border-radius:3px}
+    .tw{overflow-x:auto;margin:.6rem 0 1rem} table{border-collapse:collapse;font-size:13.5px;min-width:40%}
+    th,td{border:1px solid var(--line);padding:.35rem .55rem;text-align:left;vertical-align:top} th{background:var(--soft);font-weight:600}
+    td.pass{color:var(--ok);font-weight:600} td.fail{color:var(--bad);font-weight:700;background:#fdf0ef}
+    pre.code{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:.8rem;overflow:auto;font:12.5px/1.45 ui-monospace,Consolas,monospace;max-height:520px}
+    pre.mermaid{background:#fff;border:1px solid var(--line);border-radius:6px;padding:1rem;overflow:auto;text-align:center}
+    details{margin:.4rem 0 1rem} summary{cursor:pointer;color:var(--accent);font-size:14px}
+    </style></head>
+<body><nav><a href="#1-time">1. Time</a><a href="#2-what-we-have">2. What we have</a><a href="#3-data">3. Data</a><a href="#4-api">4. API</a><a href="#5-flow-and-gaps">5. Flow and gaps</a></nav><main>
+<h1 id="weather-risk-intelligence-agent-status-review">Weather Risk Intelligence Agent: status review</h1>
+<p>Generated 2026-12-18 19:04 (Asia/Jerusalem) from the repo at HEAD <code>71d168b</code>. Working tree: has changes: M .gitignore;  M CLAUDE.md;  M DECISIONS.md;  M PLAN.md;  M evals/run_evals.py;  M server/src/app/chat/claude_client.py;  M server/src/app/chat/client.py;  M server/src/app/chat/mock_client.py;  M server/src/app/chat/system_prompt.md;  M server/src/app/models.py;  M server/src/app/scoring.py;  M server/src/app/tools/get_hub_risk.py;  M server/tests/test_agent_loop.py;  M server/tests/test_tools.py; ?? docs/; ?? evals/results/live_20261218_185231.json; ?? evals/results/live_20261218_185532.json; ?? scripts/gen_status.py. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.</p>
+<h2 id="1-time">1. Time</h2>
+<div class="tw"><table><thead><tr><th></th><th>value</th></tr></thead><tbody><tr><td>Start</td><td>2026-12-18 10:00 Asia/Jerusalem (given)</td></tr><tr><td>Deadline</td><td>2026-12-19 10:00 Asia/Jerusalem (start + 24h)</td></tr><tr><td>Now</td><td>2026-12-18 19:04</td></tr><tr><td>Elapsed</td><td>9h 04m (38% of 24h)</td></tr><tr><td>Remaining</td><td>14h 55m</td></tr><tr><td>Last commit</td><td>71d168b at 2026-12-18 16:35 (2h 28m ago)</td></tr></tbody></table></div>
+<h3 id="commit-timeline-git-log">Commit timeline (git log)</h3>
+<div class="tw"><table><thead><tr><th>hash</th><th>time (Asia/Jerusalem)</th><th>message</th><th>since previous commit</th></tr></thead><tbody><tr><td>86686e1</td><td>2026-12-18 13:29</td><td>step 0: plan, scaffold, smoke test passing</td><td>3h 29m (since start)</td></tr><tr><td>dad66cb</td><td>2026-12-18 14:09</td><td>step 1: NRI ingest + hubs</td><td>0h 39m</td></tr><tr><td>80a647c</td><td>2026-12-18 15:30</td><td>steps 2-3: scoring + tools</td><td>1h 21m</td></tr><tr><td>3cc524a</td><td>2026-12-18 16:01</td><td>step 4: agent loop + submit_answer</td><td>0h 30m</td></tr><tr><td>da3bad8</td><td>2026-12-18 16:15</td><td>step 5: weather stat (Q3)</td><td>0h 13m</td></tr><tr><td>71d168b</td><td>2026-12-18 16:35</td><td>step 7: evals</td><td>0h 20m</td></tr></tbody></table></div>
+<p>The first interval is measured from the 10:00 start. Work before the first commit (planning, scaffold, NRI download) is not visible in git.</p>
+<h2 id="2-what-we-have">2. What we have</h2>
+<h3 id="build-steps-plan-md">Build steps (PLAN.md)</h3>
+<div class="tw"><table><thead><tr><th>#</th><th>PLAN.md step</th><th>status</th><th>commit</th><th>evidence</th></tr></thead><tbody><tr><td>0</td><td><strong>API smoke test</strong>: NRI CSV download + columns, Open-Meteo Denver 2025, NWS alerts with User-Agent.</td><td>done</td><td>86686e1</td><td>smoke test passing (commit message); script re-run unverified in this review</td></tr><tr><td>1</td><td>hubs.json + SQLite schema + NRI ingest + percentile computation. Ingest reads the committed `data/nri_counties</td><td>done</td><td>dad66cb</td><td>10 test functions at commit; nri_county rows now: 22624</td></tr><tr><td>2</td><td>scoring.py + unit tests (incl. missing data, ties).</td><td>done</td><td>80a647c</td><td>29 test functions at commit</td></tr><tr><td>3</td><td>Tools + tests without the LLM.</td><td>done</td><td>80a647c</td><td>5 tools registered now</td></tr><tr><td>4</td><td>Agent loop + structured final answer (AgentAnswer) → vertical slice: Q1 end-to-end.</td><td>done</td><td>3cc524a</td><td>46 test functions at commit; commit message still says submit_answer, superseded by output_config.format (DECISIONS.md)</td></tr><tr><td>5</td><td>Open-Meteo ingest + <code>get_weather_stat</code> → Q3.</td><td>done</td><td>da3bad8</td><td>57 test functions at commit; daily_weather rows now: 4380</td></tr><tr><td>6</td><td>Q2, Q4, follow-ups (conversation history per session). Folded into steps 4, 5 and 7 (tools + loop in 4, follow</td><td>folded into 4, 5, 7</td><td>—</td><td>Q2 passes live; Q4 fails live (see Gaps)</td></tr><tr><td>7</td><td>Evals runner.</td><td>done</td><td>71d168b</td><td>mock: 8/8 cases passed, 30/30 checks passed / live: 7/8 cases passed, 28/29 checks passed</td></tr><tr><td>8</td><td>Frontend wired to <code>/chat</code>.</td><td>partial</td><td>— (template from initial commit)</td><td>client/src/api.ts posts to /api/chat and Vite proxies /api → :5080; App.tsx is the unmodified template (title “Chat”, hint “Which branches are in Tel Aviv?”) and shows only <code>reply</code>, not <code>structured</code>; not run in this review</td></tr><tr><td>9</td><td>README + ARCHITECTURE.md + session export.</td><td>not started</td><td>—</td><td>docs/ARCHITECTURE.md exists: False; session/ files: 0; README.md 654 B (notes only)</td></tr><tr><td>10</td><td>If time: NWS alerts + scheduled refresh + score-change alert → deploy.</td><td>not started</td><td>—</td><td>server/src/app/ingest/nws.py exists: False; nws_alerts rows: 0; refresh_runs rows: 3</td></tr></tbody></table></div>
+<p>Test counts per commit are <code>def test_</code> functions in server/tests at that commit (git grep), not collected pytest items: parametrized tests count once.</p>
+<h3 id="pytest-run-now">pytest (run now)</h3>
+<pre class="code">$ cd server; uv run pytest -q
+74 passed in 4.27s</pre>
+<h3 id="latest-mock-eval">Latest mock eval</h3>
+<p>File <code>evals/results/mock_20261218_185426.json</code> (not committed, gitignored), run at 2026-12-18T18:54:26, model n/a (mock). <strong>mock: 8/8 cases passed, 30/30 checks passed</strong></p>
+<div class="tw"><table><thead><tr><th>case</th><th>result</th><th>seconds</th><th>checks</th><th>failed check detail</th></tr></thead><tbody><tr><td>q1_midwest_winter</td><td class="pass">PASS</td><td>0.0</td><td>5/5</td><td>—</td></tr><tr><td>q2_miami_vs_houston</td><td class="pass">PASS</td><td>0.0</td><td>4/4</td><td>—</td></tr><tr><td>q3_denver_snow_days</td><td class="pass">PASS</td><td>0.0</td><td>5/5</td><td>—</td></tr><tr><td>q4_dallas_why</td><td class="pass">PASS</td><td>0.0</td><td>4/4</td><td>—</td></tr><tr><td>followup_chicago_after_q1</td><td class="pass">PASS</td><td>0.0</td><td>2/2</td><td>—</td></tr><tr><td>followup_freezing_after_q3</td><td class="pass">PASS</td><td>0.0</td><td>5/5</td><td>—</td></tr><tr><td>out_of_scope_new_hub</td><td class="pass">PASS</td><td>0.0</td><td>3/3</td><td>—</td></tr><tr><td>unknown_hub_boise</td><td class="pass">PASS</td><td>0.0</td><td>2/2</td><td>—</td></tr></tbody></table></div>
+<h3 id="latest-live-eval">Latest live eval</h3>
+<p>File <code>evals/results/live_20261218_185532.json</code> (not committed, gitignored), run at 2026-12-18T18:55:32, model claude-sonnet-5-5. <strong>live: 7/8 cases passed, 28/29 checks passed</strong></p>
+<div class="tw"><table><thead><tr><th>case</th><th>result</th><th>seconds</th><th>checks</th><th>failed check detail</th></tr></thead><tbody><tr><td>q1_midwest_winter</td><td class="pass">PASS</td><td>7.3</td><td>5/5</td><td>—</td></tr><tr><td>q2_miami_vs_houston</td><td class="pass">PASS</td><td>6.2</td><td>4/4</td><td>—</td></tr><tr><td>q3_denver_snow_days</td><td class="pass">PASS</td><td>4.3</td><td>5/5</td><td>—</td></tr><tr><td>q4_dallas_why</td><td class="pass">PASS</td><td>6.9</td><td>4/4</td><td>—</td></tr><tr><td>followup_chicago_after_q1</td><td class="pass">PASS</td><td>16.8</td><td>2/2</td><td>—</td></tr><tr><td>followup_freezing_after_q3</td><td class="pass">PASS</td><td>9.3</td><td>5/5</td><td>—</td></tr><tr><td>out_of_scope_new_hub</td><td class="pass">PASS</td><td>2.3</td><td>3/3</td><td>—</td></tr><tr><td>unknown_hub_boise</td><td class="fail">FAIL</td><td>8.3</td><td>0/1</td><td>run: UpstreamError: Agent exceeded 6 tool rounds without answering.</td></tr></tbody></table></div>
+<h2 id="3-data">3. Data</h2>
+<p>Database: <code>data/app.db</code> (gitignored). Schema from <code>sqlite_master</code>, columns from <code>PRAGMA table_info</code>.</p>
+<h3 id="tables">Tables</h3>
+<div class="tw"><table><thead><tr><th>table</th><th>rows</th><th>columns (name type, PK marked)</th></tr></thead><tbody><tr><td>daily_weather</td><td>4,380</td><td>hub_id TEXT PK NOT NULL, date TEXT PK NOT NULL, snowfall_cm REAL, tmin_c REAL, fetched_at TEXT NOT NULL</td></tr><tr><td>hub_scores</td><td>0</td><td>hub_id TEXT PK NOT NULL, computed_at TEXT PK NOT NULL, composite REAL, dominant_hazard TEXT, completeness REAL NOT NULL, components_json TEXT NOT NULL</td></tr><tr><td>hubs</td><td>12</td><td>hub_id TEXT PK, name TEXT NOT NULL, city TEXT NOT NULL, state TEXT NOT NULL, county_fips TEXT NOT NULL, county_name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, region TEXT NOT NULL, criticality TEXT NOT NULL</td></tr><tr><td>nri_county</td><td>22,624</td><td>county_fips TEXT PK NOT NULL, state TEXT NOT NULL, county_name TEXT NOT NULL, nri_ver TEXT NOT NULL, area_sq_mi REAL NOT NULL, hazard_code TEXT PK NOT NULL, afreq REAL, rating TEXT NOT NULL, status TEXT NOT NULL, pctl REAL</td></tr><tr><td>nws_alerts</td><td>0</td><td>id TEXT PK, county_fips TEXT, event TEXT, severity TEXT, onset TEXT, expires TEXT, fetched_at TEXT NOT NULL, raw_json TEXT NOT NULL</td></tr><tr><td>refresh_runs</td><td>3</td><td>source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, rows INTEGER</td></tr></tbody></table></div>
+<h3 id="full-ddl-sqlite-master">Full DDL (sqlite_master)</h3>
+<pre class="code">CREATE TABLE daily_weather (   -- Open-Meteo archive cache; NULL = missing, never 0
+    hub_id      TEXT NOT NULL,
+    date        TEXT NOT NULL,  -- local date at the hub (timezone=auto)
+    snowfall_cm REAL,
+    tmin_c      REAL,
+    fetched_at  TEXT NOT NULL,
+    PRIMARY KEY (hub_id, date)
+);
+
+CREATE TABLE hub_scores (
+    hub_id          TEXT NOT NULL,
+    computed_at     TEXT NOT NULL,
+    composite       REAL,
+    dominant_hazard TEXT,
+    completeness    REAL NOT NULL,
+    components_json TEXT NOT NULL,
+    PRIMARY KEY (hub_id, computed_at)
+);
+
+CREATE TABLE hubs (
+    hub_id      TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    city        TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    county_fips TEXT NOT NULL CHECK (length(county_fips) = 5),
+    county_name TEXT NOT NULL,
+    lat         REAL NOT NULL,
+    lon         REAL NOT NULL,
+    region      TEXT NOT NULL,
+    criticality TEXT NOT NULL
+);
+
+CREATE TABLE nri_county (
+    county_fips TEXT NOT NULL CHECK (length(county_fips) = 5),
+    state       TEXT NOT NULL,
+    county_name TEXT NOT NULL,
+    nri_ver     TEXT NOT NULL,
+    area_sq_mi  REAL NOT NULL,  -- NRI AREA; IFLD is ranked on afreq / area_sq_mi
+    hazard_code TEXT NOT NULL,
+    afreq       REAL,           -- NULL when status = &#x27;missing&#x27;
+    rating      TEXT NOT NULL,  -- NRI *_RISKR as published
+    status      TEXT NOT NULL CHECK (status IN (&#x27;ok&#x27;, &#x27;missing&#x27;, &#x27;not_applicable&#x27;)),
+    pctl        REAL,           -- NULL when status = &#x27;missing&#x27;; full precision (tools floor to 1 decimal)
+    PRIMARY KEY (county_fips, hazard_code)
+);
+
+CREATE TABLE nws_alerts (
+    id          TEXT PRIMARY KEY,
+    county_fips TEXT,
+    event       TEXT,
+    severity    TEXT,
+    onset       TEXT,
+    expires     TEXT,
+    fetched_at  TEXT NOT NULL,
+    raw_json    TEXT NOT NULL
+);
+
+CREATE TABLE refresh_runs (
+    source      TEXT NOT NULL,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT,
+    status      TEXT NOT NULL,
+    rows        INTEGER
+);</pre>
+<h3 id="sample-rows-first-3-per-table">Sample rows (first 3 per table)</h3>
+<div class="tw"><table><thead><tr><th>daily_weather: hub_id</th><th>date</th><th>snowfall_cm</th><th>tmin_c</th><th>fetched_at</th></tr></thead><tbody><tr><td>ATL</td><td>2025-01-01</td><td>0.0</td><td>1.9</td><td>2026-12-18T14:14:04.379515+00:00</td></tr><tr><td>ATL</td><td>2025-01-02</td><td>0.0</td><td>-2.0</td><td>2026-12-18T14:14:04.379515+00:00</td></tr><tr><td>ATL</td><td>2025-01-03</td><td>0.0</td><td>0.2</td><td>2026-12-18T14:14:04.379515+00:00</td></tr></tbody></table></div>
+<p><code>hub_scores</code>: 0 rows.</p>
+<div class="tw"><table><thead><tr><th>hubs: hub_id</th><th>name</th><th>city</th><th>state</th><th>county_fips</th><th>county_name</th><th>lat</th><th>lon</th><th>region</th><th>criticality</th></tr></thead><tbody><tr><td>CHI</td><td>Chicago Hub</td><td>Chicago</td><td>IL</td><td>17031</td><td>Cook</td><td>41.8781</td><td>-87.6298</td><td>Midwest</td><td>high</td></tr><tr><td>IND</td><td>Indianapolis Hub</td><td>Indianapolis</td><td>IN</td><td>18097</td><td>Marion</td><td>39.7684</td><td>-86.1581</td><td>Midwest</td><td>medium</td></tr><tr><td>CMH</td><td>Columbus Hub</td><td>Columbus</td><td>OH</td><td>39049</td><td>Franklin</td><td>39.9612</td><td>-82.9988</td><td>Midwest</td><td>medium</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>nri_county: county_fips</th><th>state</th><th>county_name</th><th>nri_ver</th><th>area_sq_mi</th><th>hazard_code</th><th>afreq</th><th>rating</th><th>status</th><th>pctl</th></tr></thead><tbody><tr><td>01001</td><td>AL</td><td>Autauga</td><td>December 2025</td><td>610.47050844</td><td>WNTW</td><td>1.368421052631578</td><td>Very Low</td><td>ok</td><td>9.79643765903308</td></tr><tr><td>01003</td><td>AL</td><td>Baldwin</td><td>December 2025</td><td>2047.7387747700002</td><td>WNTW</td><td>0.686210809845523</td><td>Relatively Low</td><td>ok</td><td>5.693384223918575</td></tr><tr><td>01005</td><td>AL</td><td>Barbour</td><td>December 2025</td><td>913.6465111800001</td><td>WNTW</td><td>0.842105263157892</td><td>Very Low</td><td>ok</td><td>6.743002544529262</td></tr></tbody></table></div>
+<p><code>nws_alerts</code>: 0 rows.</p>
+<div class="tw"><table><thead><tr><th>refresh_runs: source</th><th>started_at</th><th>finished_at</th><th>status</th><th>rows</th></tr></thead><tbody><tr><td>nri</td><td>2026-12-18T14:14:03.311007+00:00</td><td>2026-12-18T14:14:03.460798+00:00</td><td>ok</td><td>22624</td></tr><tr><td>open_meteo</td><td>2026-12-18T14:14:04.005514+00:00</td><td>2026-12-18T14:14:08.922795+00:00</td><td>ok</td><td>4380</td></tr><tr><td>open_meteo</td><td>2026-12-18T14:14:09.461139+00:00</td><td>2026-12-18T14:14:09.462191+00:00</td><td>ok</td><td>4380</td></tr></tbody></table></div>
+<p>No secrets are stored in any table (no keys or contact data); long values are cut at 60 characters.</p>
+<h3 id="er-diagram">ER diagram</h3>
+<p>Declared foreign keys: none. The relations below are join keys used in the code, not declared FKs.</p>
+<pre class="mermaid">erDiagram
+    daily_weather {
+        TEXT hub_id PK
+        TEXT date PK
+        REAL snowfall_cm
+        REAL tmin_c
+        TEXT fetched_at
+    }
+    hub_scores {
+        TEXT hub_id PK
+        TEXT computed_at PK
+        REAL composite
+        TEXT dominant_hazard
+        REAL completeness
+        TEXT components_json
+    }
+    hubs {
+        TEXT hub_id PK
+        TEXT name
+        TEXT city
+        TEXT state
+        TEXT county_fips
+        TEXT county_name
+        REAL lat
+        REAL lon
+        TEXT region
+        TEXT criticality
+    }
+    nri_county {
+        TEXT county_fips PK
+        TEXT state
+        TEXT county_name
+        TEXT nri_ver
+        REAL area_sq_mi
+        TEXT hazard_code PK
+        REAL afreq
+        TEXT rating
+        TEXT status
+        REAL pctl
+    }
+    nws_alerts {
+        TEXT id PK
+        TEXT county_fips
+        TEXT event
+        TEXT severity
+        TEXT onset
+        TEXT expires
+        TEXT fetched_at
+        TEXT raw_json
+    }
+    refresh_runs {
+        TEXT source
+        TEXT started_at
+        TEXT finished_at
+        TEXT status
+        INTEGER rows
+    }
+    hubs ||--o{ nri_county : &quot;county_fips (7 hazard rows)&quot;
+    hubs ||--o{ daily_weather : &quot;hub_id&quot;
+    hubs ||--o{ hub_scores : &quot;hub_id (table empty)&quot;
+    nri_county ||--o{ nws_alerts : &quot;county_fips (table empty)&quot;</pre>
+<h3 id="nri-county-status-counts">nri_county status counts</h3>
+<div class="tw"><table><thead><tr><th>status</th><th>rows</th></tr></thead><tbody><tr><td>missing</td><td>528</td></tr><tr><td>not_applicable</td><td>3624</td></tr><tr><td>ok</td><td>18472</td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>hazard_code</th><th>status</th><th>rows</th></tr></thead><tbody><tr><td>CFLD</td><td>missing</td><td>88</td></tr><tr><td>CFLD</td><td>not_applicable</td><td>2644</td></tr><tr><td>CFLD</td><td>ok</td><td>500</td></tr><tr><td>CWAV</td><td>missing</td><td>88</td></tr><tr><td>CWAV</td><td>ok</td><td>3144</td></tr><tr><td>HRCN</td><td>missing</td><td>88</td></tr><tr><td>HRCN</td><td>not_applicable</td><td>747</td></tr><tr><td>HRCN</td><td>ok</td><td>2397</td></tr><tr><td>IFLD</td><td>missing</td><td>88</td></tr><tr><td>IFLD</td><td>ok</td><td>3144</td></tr><tr><td>ISTM</td><td>not_applicable</td><td>231</td></tr><tr><td>ISTM</td><td>ok</td><td>3001</td></tr><tr><td>TRND</td><td>missing</td><td>88</td></tr><tr><td>TRND</td><td>ok</td><td>3144</td></tr><tr><td>WNTW</td><td>missing</td><td>88</td></tr><tr><td>WNTW</td><td>not_applicable</td><td>2</td></tr><tr><td>WNTW</td><td>ok</td><td>3142</td></tr></tbody></table></div>
+<h3 id="daily-weather-coverage">daily_weather coverage</h3>
+<div class="tw"><table><thead><tr><th>hub_id</th><th>first date</th><th>last date</th><th>rows</th><th>snowfall NULL</th><th>tmin NULL</th></tr></thead><tbody><tr><td>ATL</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>CHI</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>CMH</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>DAL</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>DEN</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>HOU</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>IND</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>MCI</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>MEM</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>MIA</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>MSP</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr><tr><td>ONT</td><td>2025-01-01</td><td>2025-12-31</td><td>365</td><td>0</td><td>0</td></tr></tbody></table></div>
+<h3 id="files-under-data">Files under data/</h3>
+<div class="tw"><table><thead><tr><th>path</th><th>git</th><th>size</th></tr></thead><tbody><tr><td>data/app.db</td><td>gitignored</td><td>2,850,816 B</td></tr><tr><td>data/hubs.json</td><td>committed</td><td>2,488 B</td></tr><tr><td>data/nri_counties_subset.csv</td><td>committed</td><td>838,747 B</td></tr><tr><td>data/nri_counties_subset.meta.json</td><td>committed</td><td>703 B</td></tr><tr><td>data/raw/NRI_Table_Counties.zip</td><td>gitignored</td><td>24,966,535 B</td></tr></tbody></table></div>
+<h3 id="data-sources">Data sources</h3>
+<div class="tw"><table><thead><tr><th>source</th><th>what we use</th><th>refresh method</th><th>provenance</th></tr></thead><tbody><tr><td>FEMA National Risk Index (county table)</td><td>7 *_AFREQ + *_RISKR columns (WNTW, ISTM, CWAV, HRCN, IFLD, CFLD, TRND) and AREA, 3232 counties</td><td>One-time seed: <code>python -m app.ingest nri</code> rebuilds the committed subset from data/raw zip when present</td><td>data/nri_counties_subset.meta.json: version 1.20.0 (December 2025), downloaded 2026-12-18, zip sha256 b99dae90a317…</td></tr><tr><td>Open-Meteo Archive API</td><td>daily snowfall_sum (cm), temperature_2m_min (°C) at hub lat/lon, timezone=auto</td><td>On demand on cache miss + CLI prefetch <code>python -m app.ingest open_meteo --year 2025</code></td><td>daily_weather.fetched_at per row; tool source string: “Open-Meteo historical archive (reanalysis model data, not station observations)”</td></tr><tr><td>NWS api.weather.gov alerts</td><td>not used yet</td><td>not implemented (no ingest/nws.py)</td><td>nws_alerts: 0 rows; checked only by scripts/smoke_test.py</td></tr><tr><td>data/hubs.json (mock)</td><td>12 hubs, county FIPS mapped manually</td><td>Loaded on NRI ingest, validated against NRI county names</td><td>hand-written, committed</td></tr></tbody></table></div>
+<h2 id="4-api">4. API</h2>
+<h3 id="http-endpoints">HTTP endpoints</h3>
+<div class="tw"><table><thead><tr><th>method</th><th>path</th><th>handler</th></tr></thead><tbody><tr><td>POST</td><td>/api/chat</td><td>chat</td></tr></tbody></table></div>
+<p>FastAPI also serves its built-in routes: <code>/openapi.json</code>, <code>/docs</code>, <code>/docs/oauth2-redirect</code>, <code>/redoc</code>. CORS allows http://localhost:5173.</p>
+<p>Request body (<code>ChatRequest</code>) JSON schema:</p>
+<details><summary>show JSON (42 lines)</summary><pre class="code">{
+  &quot;$defs&quot;: {
+    &quot;ChatMessage&quot;: {
+      &quot;properties&quot;: {
+        &quot;role&quot;: {
+          &quot;enum&quot;: [
+            &quot;user&quot;,
+            &quot;assistant&quot;
+          ],
+          &quot;title&quot;: &quot;Role&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        },
+        &quot;content&quot;: {
+          &quot;minLength&quot;: 1,
+          &quot;title&quot;: &quot;Content&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        }
+      },
+      &quot;required&quot;: [
+        &quot;role&quot;,
+        &quot;content&quot;
+      ],
+      &quot;title&quot;: &quot;ChatMessage&quot;,
+      &quot;type&quot;: &quot;object&quot;
+    }
+  },
+  &quot;properties&quot;: {
+    &quot;messages&quot;: {
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/$defs/ChatMessage&quot;
+      },
+      &quot;minItems&quot;: 1,
+      &quot;title&quot;: &quot;Messages&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;messages&quot;
+  ],
+  &quot;title&quot;: &quot;ChatRequest&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<p>Response body (<code>ChatResponse</code>) JSON schema (<code>structured</code> is <code>AgentAnswer</code>, below):</p>
+<details><summary>show JSON (81 lines)</summary><pre class="code">{
+  &quot;$defs&quot;: {
+    &quot;AgentAnswer&quot;: {
+      &quot;additionalProperties&quot;: false,
+      &quot;properties&quot;: {
+        &quot;answer&quot;: {
+          &quot;description&quot;: &quot;Answer for the analyst. Every number in it must appear in a tool result.&quot;,
+          &quot;title&quot;: &quot;Answer&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        },
+        &quot;question_type&quot;: {
+          &quot;enum&quot;: [
+            &quot;rank&quot;,
+            &quot;compare&quot;,
+            &quot;stat&quot;,
+            &quot;explain&quot;,
+            &quot;out_of_scope&quot;
+          ],
+          &quot;title&quot;: &quot;Question Type&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        },
+        &quot;hubs_referenced&quot;: {
+          &quot;description&quot;: &quot;hub_ids mentioned in the answer&quot;,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;title&quot;: &quot;Hubs Referenced&quot;,
+          &quot;type&quot;: &quot;array&quot;
+        },
+        &quot;tools_used&quot;: {
+          &quot;description&quot;: &quot;names of the tools called for this answer&quot;,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;title&quot;: &quot;Tools Used&quot;,
+          &quot;type&quot;: &quot;array&quot;
+        },
+        &quot;assumptions&quot;: {
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;title&quot;: &quot;Assumptions&quot;,
+          &quot;type&quot;: &quot;array&quot;
+        },
+        &quot;caveats&quot;: {
+          &quot;description&quot;: &quot;include every caveat string returned by the tools that applies&quot;,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;title&quot;: &quot;Caveats&quot;,
+          &quot;type&quot;: &quot;array&quot;
+        }
+      },
+      &quot;required&quot;: [
+        &quot;answer&quot;,
+        &quot;question_type&quot;,
+        &quot;hubs_referenced&quot;,
+        &quot;tools_used&quot;,
+        &quot;assumptions&quot;,
+        &quot;caveats&quot;
+      ],
+      &quot;title&quot;: &quot;AgentAnswer&quot;,
+      &quot;type&quot;: &quot;object&quot;
+    }
+  },
+  &quot;properties&quot;: {
+    &quot;reply&quot;: {
+      &quot;title&quot;: &quot;Reply&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;structured&quot;: {
+      &quot;$ref&quot;: &quot;#/$defs/AgentAnswer&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;reply&quot;,
+    &quot;structured&quot;
+  ],
+  &quot;title&quot;: &quot;ChatResponse&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<h3 id="error-codes-probed-now-with-fastapi-testclient">Error codes (probed now with FastAPI TestClient)</h3>
+<div class="tw"><table><thead><tr><th>request / condition</th><th>status</th><th>body</th></tr></thead><tbody><tr><td>valid Q1 (mock client)</td><td>200</td><td>keys=[&#x27;reply&#x27;, &#x27;structured&#x27;]</td></tr><tr><td>{&quot;messages&quot;: []}</td><td>400</td><td>{&quot;detail&quot;: &quot;Invalid request: messages: List should have at least 1 item after validation, not 0&quot;}</td></tr><tr><td>{&quot;foo&quot;: 1}</td><td>400</td><td>{&quot;detail&quot;: &quot;Invalid request: messages: Field required&quot;}</td></tr><tr><td>client raises UpstreamError</td><td>502</td><td>{&quot;detail&quot;: &quot;probe&quot;}</td></tr><tr><td>client raises RuntimeError</td><td>500</td><td>{&quot;detail&quot;: &quot;Internal server error.&quot;}</td></tr></tbody></table></div>
+<p>Handlers registered in app/main.py: RequestValidationError and InvalidChatRequest → 400, UpstreamError → 502, Exception → 500. Body is always <code>{&quot;detail&quot;: ...}</code>.</p>
+<h3 id="tools-from-the-registry">Tools (from the registry)</h3>
+<div class="tw"><table><thead><tr><th>tool</th><th>description</th><th>used in eval cases (mock)</th><th>used in eval cases (live)</th><th>acceptance question</th></tr></thead><tbody><tr><td>list_hubs</td><td>List the company&#x27;s distribution hubs (id, city, state, county FIPS, US Census region). Use to find hub ids or which hubs are in a region.</td><td>—</td><td>unknown_hub_boise</td><td>none (supporting)</td></tr><tr><td>rank_hubs</td><td>Rank hubs by long-term structural weather exposure (FEMA NRI national percentiles, 0-100). Give <code>hazard</code> to rank by one hazard group (winter, hurricane, flood, tornado); omit it to rank by composite (= the hub&#x27;s highest group score). Optionally filter by US Census region.</td><td>q1_midwest_winter</td><td>q1_midwest_winter</td><td>Q1</td></tr><tr><td>compare_hubs</td><td>Compare 2-5 hubs side by side: per hazard group score, inputs, composite and dominant hazard. <code>hub_ids</code> accepts hub ids or exact city names. <code>hazards</code> names the groups the question is about.</td><td>q2_miami_vs_houston</td><td>q2_miami_vs_houston</td><td>Q2</td></tr><tr><td>get_hub_risk</td><td>Full weather-exposure breakdown for one hub: the hub (county, location), each hazard group&#x27;s score, the NRI inputs behind it (national percentile, method), composite, dominant hazard and completeness. Use to explain why a hub&#x27;s risk is high or low. <code>hub_id</code> accepts a hub id or exact city name.</td><td>q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise</td><td>q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise</td><td>Q4</td></tr><tr><td>get_weather_stat</td><td>Share of days in a calendar year at a hub&#x27;s location that were snow days or freezing days, from daily Open-Meteo archive data. Returns value (%), numerator, denominator, missing days, the definition used and whether the year is partial. Use for questions like &#x27;what percentage of days had snowfall&#x27;.</td><td>q3_denver_snow_days, followup_freezing_after_q3</td><td>q3_denver_snow_days, followup_freezing_after_q3</td><td>Q3</td></tr></tbody></table></div>
+<p>“Used in eval cases” lists the tools called in the last turn of each case, taken from the trace in the latest results file. The live Q4 run failed before returning, so it recorded no trace.</p>
+<h4 id="list-hubs">list_hubs</h4>
+<p>List the company&#x27;s distribution hubs (id, city, state, county FIPS, US Census region). Use to find hub ids or which hubs are in a region.</p>
+<p>Input JSON schema (<code>input_model.model_json_schema()</code>):</p>
+<pre class="code">{
+  &quot;properties&quot;: {
+    &quot;region&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;enum&quot;: [
+            &quot;Midwest&quot;,
+            &quot;Northeast&quot;,
+            &quot;South&quot;,
+            &quot;West&quot;
+          ],
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;default&quot;: null,
+      &quot;description&quot;: &quot;US Census region; omit for all hubs&quot;,
+      &quot;title&quot;: &quot;Region&quot;
+    }
+  },
+  &quot;title&quot;: &quot;ListHubsInput&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre>
+<p>Example call <code>list_hubs({&quot;region&quot;: &quot;Midwest&quot;})</code> → ok, 1,042 bytes; trimmed output (lists cut to their first item):</p>
+<pre class="code">{
+  &quot;source&quot;: &quot;Company hub list (data/hubs.json, mock); each hub mapped to one county FIPS&quot;,
+  &quot;hubs&quot;: [
+    {
+      &quot;hub_id&quot;: &quot;CHI&quot;,
+      &quot;name&quot;: &quot;Chicago Hub&quot;,
+      &quot;city&quot;: &quot;Chicago&quot;,
+      &quot;state&quot;: &quot;IL&quot;,
+      &quot;county_fips&quot;: &quot;17031&quot;,
+      &quot;county_name&quot;: &quot;Cook&quot;,
+      &quot;lat&quot;: 41.8781,
+      &quot;lon&quot;: -87.6298,
+      &quot;region&quot;: &quot;Midwest&quot;,
+      &quot;criticality&quot;: &quot;high&quot;
+    },
+    &quot;... 4 more&quot;
+  ]
+}</pre>
+<h4 id="rank-hubs">rank_hubs</h4>
+<p>Rank hubs by long-term structural weather exposure (FEMA NRI national percentiles, 0-100). Give <code>hazard</code> to rank by one hazard group (winter, hurricane, flood, tornado); omit it to rank by composite (= the hub&#x27;s highest group score). Optionally filter by US Census region.</p>
+<p>Input JSON schema (<code>input_model.model_json_schema()</code>):</p>
+<details><summary>show JSON (51 lines)</summary><pre class="code">{
+  &quot;properties&quot;: {
+    &quot;region&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;enum&quot;: [
+            &quot;Midwest&quot;,
+            &quot;Northeast&quot;,
+            &quot;South&quot;,
+            &quot;West&quot;
+          ],
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;default&quot;: null,
+      &quot;description&quot;: &quot;US Census region; omit for all hubs&quot;,
+      &quot;title&quot;: &quot;Region&quot;
+    },
+    &quot;hazard&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;enum&quot;: [
+            &quot;winter&quot;,
+            &quot;hurricane&quot;,
+            &quot;flood&quot;,
+            &quot;tornado&quot;
+          ],
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;default&quot;: null,
+      &quot;description&quot;: &quot;rank by this hazard group; omit to rank by composite&quot;,
+      &quot;title&quot;: &quot;Hazard&quot;
+    },
+    &quot;top_n&quot;: {
+      &quot;default&quot;: 5,
+      &quot;maximum&quot;: 20,
+      &quot;minimum&quot;: 1,
+      &quot;title&quot;: &quot;Top N&quot;,
+      &quot;type&quot;: &quot;integer&quot;
+    }
+  },
+  &quot;title&quot;: &quot;RankHubsInput&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<p>Example call <code>rank_hubs({&quot;region&quot;: &quot;Midwest&quot;, &quot;hazard&quot;: &quot;winter&quot;, &quot;top_n&quot;: 5})</code> → ok, 4,166 bytes; trimmed output (lists cut to their first item):</p>
+<details><summary>show JSON (39 lines)</summary><pre class="code">{
+  &quot;source&quot;: &quot;FEMA National Risk Index, December 2025 release, county table. Scores are national perc...&quot;,
+  &quot;ranked_by&quot;: &quot;winter&quot;,
+  &quot;region&quot;: &quot;Midwest&quot;,
+  &quot;results&quot;: [
+    {
+      &quot;hub&quot;: {
+        &quot;hub_id&quot;: &quot;MSP&quot;,
+        &quot;name&quot;: &quot;Minneapolis Hub&quot;,
+        &quot;state&quot;: &quot;MN&quot;,
+        &quot;region&quot;: &quot;Midwest&quot;
+      },
+      &quot;hazards&quot;: [
+        {
+          &quot;group&quot;: &quot;winter&quot;,
+          &quot;score&quot;: 72.2,
+          &quot;data_status&quot;: &quot;ok&quot;,
+          &quot;inputs&quot;: [
+            {
+              &quot;code&quot;: &quot;WNTW&quot;,
+              &quot;pctl&quot;: 79.6,
+              &quot;data_status&quot;: &quot;ok&quot;,
+              &quot;method&quot;: &quot;area_weighted_rate&quot;
+            },
+            &quot;... 2 more&quot;
+          ]
+        }
+      ],
+      &quot;composite&quot;: 72.2,
+      &quot;composite_is_lower_bound&quot;: false,
+      &quot;dominant_hazard&quot;: &quot;winter&quot;,
+      &quot;completeness&quot;: 1.0,
+      &quot;caveats&quot;: [
+        &quot;Inland flooding is ranked on NRI county-reported flood event-days per square mile. Floo...&quot;
+      ]
+    },
+    &quot;... 4 more&quot;
+  ]
+}</pre></details>
+<h4 id="compare-hubs">compare_hubs</h4>
+<p>Compare 2-5 hubs side by side: per hazard group score, inputs, composite and dominant hazard. <code>hub_ids</code> accepts hub ids or exact city names. <code>hazards</code> names the groups the question is about.</p>
+<p>Input JSON schema (<code>input_model.model_json_schema()</code>):</p>
+<details><summary>show JSON (41 lines)</summary><pre class="code">{
+  &quot;properties&quot;: {
+    &quot;hub_ids&quot;: {
+      &quot;description&quot;: &quot;hub ids or exact city names&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      },
+      &quot;maxItems&quot;: 5,
+      &quot;minItems&quot;: 2,
+      &quot;title&quot;: &quot;Hub Ids&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    },
+    &quot;hazards&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;items&quot;: {
+            &quot;enum&quot;: [
+              &quot;winter&quot;,
+              &quot;hurricane&quot;,
+              &quot;flood&quot;,
+              &quot;tornado&quot;
+            ],
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;type&quot;: &quot;array&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;default&quot;: null,
+      &quot;description&quot;: &quot;hazard groups to focus on; omit for all&quot;,
+      &quot;title&quot;: &quot;Hazards&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;hub_ids&quot;
+  ],
+  &quot;title&quot;: &quot;CompareHubsInput&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<p>Example call <code>compare_hubs({&quot;hub_ids&quot;: [&quot;MIA&quot;, &quot;HOU&quot;], &quot;hazards&quot;: [&quot;hurricane&quot;, &quot;flood&quot;]})</code> → ok, 2,231 bytes; trimmed output (lists cut to their first item):</p>
+<details><summary>show JSON (42 lines)</summary><pre class="code">{
+  &quot;source&quot;: &quot;FEMA National Risk Index, December 2025 release, county table. Scores are national perc...&quot;,
+  &quot;focus&quot;: [
+    &quot;hurricane&quot;,
+    &quot;... 1 more&quot;
+  ],
+  &quot;hubs&quot;: [
+    {
+      &quot;hub&quot;: {
+        &quot;hub_id&quot;: &quot;MIA&quot;,
+        &quot;name&quot;: &quot;Miami Hub&quot;,
+        &quot;state&quot;: &quot;FL&quot;,
+        &quot;region&quot;: &quot;South&quot;
+      },
+      &quot;hazards&quot;: [
+        {
+          &quot;group&quot;: &quot;hurricane&quot;,
+          &quot;score&quot;: 98.9,
+          &quot;data_status&quot;: &quot;ok&quot;,
+          &quot;inputs&quot;: [
+            {
+              &quot;code&quot;: &quot;HRCN&quot;,
+              &quot;pctl&quot;: 98.9,
+              &quot;data_status&quot;: &quot;ok&quot;,
+              &quot;method&quot;: &quot;area_weighted_rate&quot;
+            }
+          ]
+        },
+        &quot;... 1 more&quot;
+      ],
+      &quot;composite&quot;: 98.9,
+      &quot;composite_is_lower_bound&quot;: false,
+      &quot;dominant_hazard&quot;: &quot;hurricane&quot;,
+      &quot;completeness&quot;: 1.0,
+      &quot;caveats&quot;: [
+        &quot;Inland flooding is ranked on NRI county-reported flood event-days per square mile. Floo...&quot;,
+        &quot;... 1 more&quot;
+      ]
+    },
+    &quot;... 1 more&quot;
+  ]
+}</pre></details>
+<h4 id="get-hub-risk">get_hub_risk</h4>
+<p>Full weather-exposure breakdown for one hub: the hub (county, location), each hazard group&#x27;s score, the NRI inputs behind it (national percentile, method), composite, dominant hazard and completeness. Use to explain why a hub&#x27;s risk is high or low. <code>hub_id</code> accepts a hub id or exact city name.</p>
+<p>Input JSON schema (<code>input_model.model_json_schema()</code>):</p>
+<pre class="code">{
+  &quot;properties&quot;: {
+    &quot;hub_id&quot;: {
+      &quot;description&quot;: &quot;hub id or exact city name&quot;,
+      &quot;title&quot;: &quot;Hub Id&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;hub_id&quot;
+  ],
+  &quot;title&quot;: &quot;GetHubRiskInput&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre>
+<p>Example call <code>get_hub_risk({&quot;hub_id&quot;: &quot;DAL&quot;})</code> → ok, 1,665 bytes; trimmed output (lists cut to their first item):</p>
+<details><summary>show JSON (47 lines)</summary><pre class="code">{
+  &quot;source&quot;: &quot;FEMA National Risk Index, December 2025 release, county table. Scores are national perc...&quot;,
+  &quot;hub&quot;: {
+    &quot;hub_id&quot;: &quot;DAL&quot;,
+    &quot;name&quot;: &quot;Dallas Hub&quot;,
+    &quot;city&quot;: &quot;Dallas&quot;,
+    &quot;state&quot;: &quot;TX&quot;,
+    &quot;county_fips&quot;: &quot;48113&quot;,
+    &quot;county_name&quot;: &quot;Dallas&quot;,
+    &quot;lat&quot;: 32.7767,
+    &quot;lon&quot;: -96.797,
+    &quot;region&quot;: &quot;South&quot;,
+    &quot;criticality&quot;: &quot;high&quot;
+  },
+  &quot;risk&quot;: {
+    &quot;hub&quot;: {
+      &quot;hub_id&quot;: &quot;DAL&quot;,
+      &quot;name&quot;: &quot;Dallas Hub&quot;,
+      &quot;state&quot;: &quot;TX&quot;,
+      &quot;region&quot;: &quot;South&quot;
+    },
+    &quot;hazards&quot;: [
+      {
+        &quot;group&quot;: &quot;winter&quot;,
+        &quot;score&quot;: 47.3,
+        &quot;data_status&quot;: &quot;ok&quot;,
+        &quot;inputs&quot;: [
+          {
+            &quot;code&quot;: &quot;WNTW&quot;,
+            &quot;pctl&quot;: 21.5,
+            &quot;data_status&quot;: &quot;ok&quot;,
+            &quot;method&quot;: &quot;area_weighted_rate&quot;
+          },
+          &quot;... 2 more&quot;
+        ]
+      },
+      &quot;... 3 more&quot;
+    ],
+    &quot;composite&quot;: 96.2,
+    &quot;composite_is_lower_bound&quot;: false,
+    &quot;dominant_hazard&quot;: &quot;tornado&quot;,
+    &quot;completeness&quot;: 1.0,
+    &quot;caveats&quot;: [
+      &quot;Inland flooding is ranked on NRI county-reported flood event-days per square mile. Floo...&quot;
+    ]
+  }
+}</pre></details>
+<h4 id="get-weather-stat">get_weather_stat</h4>
+<p>Share of days in a calendar year at a hub&#x27;s location that were snow days or freezing days, from daily Open-Meteo archive data. Returns value (%), numerator, denominator, missing days, the definition used and whether the year is partial. Use for questions like &#x27;what percentage of days had snowfall&#x27;.</p>
+<p>Input JSON schema (<code>input_model.model_json_schema()</code>):</p>
+<details><summary>show JSON (30 lines)</summary><pre class="code">{
+  &quot;properties&quot;: {
+    &quot;hub_id&quot;: {
+      &quot;description&quot;: &quot;hub id or exact city name&quot;,
+      &quot;title&quot;: &quot;Hub Id&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;metric&quot;: {
+      &quot;description&quot;: &quot;snow_days_pct: share of days with snowfall; freeze_days_pct: share of days with minimum temperature below freezing&quot;,
+      &quot;enum&quot;: [
+        &quot;snow_days_pct&quot;,
+        &quot;freeze_days_pct&quot;
+      ],
+      &quot;title&quot;: &quot;Metric&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;year&quot;: {
+      &quot;description&quot;: &quot;calendar year, e.g. 2025; the current year is partial, future years are rejected&quot;,
+      &quot;title&quot;: &quot;Year&quot;,
+      &quot;type&quot;: &quot;integer&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;hub_id&quot;,
+    &quot;metric&quot;,
+    &quot;year&quot;
+  ],
+  &quot;title&quot;: &quot;GetWeatherStatInput&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<p>Example call <code>get_weather_stat({&quot;hub_id&quot;: &quot;DEN&quot;, &quot;metric&quot;: &quot;snow_days_pct&quot;, &quot;year&quot;: 2025})</code> → ok, 352 bytes; trimmed output (lists cut to their first item):</p>
+<pre class="code">{
+  &quot;source&quot;: &quot;Open-Meteo historical archive (reanalysis model data, not station observations)&quot;,
+  &quot;hub_id&quot;: &quot;DEN&quot;,
+  &quot;metric&quot;: &quot;snow_days_pct&quot;,
+  &quot;year&quot;: 2025,
+  &quot;period_start&quot;: &quot;2025-01-01&quot;,
+  &quot;period_end&quot;: &quot;2025-12-31&quot;,
+  &quot;partial_year&quot;: false,
+  &quot;value&quot;: 11.8,
+  &quot;numerator&quot;: 43,
+  &quot;denominator&quot;: 365,
+  &quot;missing_days&quot;: 0,
+  &quot;threshold&quot;: 0.0,
+  &quot;definition&quot;: &quot;snow day = daily snowfall_sum &gt; 0.0 cm&quot;
+}</pre>
+<h3 id="agentanswer-schema-sent-as-output-config-format">AgentAnswer schema (sent as output_config.format)</h3>
+<details><summary>show JSON (62 lines)</summary><pre class="code">{
+  &quot;additionalProperties&quot;: false,
+  &quot;properties&quot;: {
+    &quot;answer&quot;: {
+      &quot;description&quot;: &quot;Answer for the analyst. Every number in it must appear in a tool result.&quot;,
+      &quot;title&quot;: &quot;Answer&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;question_type&quot;: {
+      &quot;enum&quot;: [
+        &quot;rank&quot;,
+        &quot;compare&quot;,
+        &quot;stat&quot;,
+        &quot;explain&quot;,
+        &quot;out_of_scope&quot;
+      ],
+      &quot;title&quot;: &quot;Question Type&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;hubs_referenced&quot;: {
+      &quot;description&quot;: &quot;hub_ids mentioned in the answer&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      },
+      &quot;title&quot;: &quot;Hubs Referenced&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    },
+    &quot;tools_used&quot;: {
+      &quot;description&quot;: &quot;names of the tools called for this answer&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      },
+      &quot;title&quot;: &quot;Tools Used&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    },
+    &quot;assumptions&quot;: {
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      },
+      &quot;title&quot;: &quot;Assumptions&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    },
+    &quot;caveats&quot;: {
+      &quot;description&quot;: &quot;include every caveat string returned by the tools that applies&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      },
+      &quot;title&quot;: &quot;Caveats&quot;,
+      &quot;type&quot;: &quot;array&quot;
+    }
+  },
+  &quot;required&quot;: [
+    &quot;answer&quot;,
+    &quot;question_type&quot;,
+    &quot;hubs_referenced&quot;,
+    &quot;tools_used&quot;,
+    &quot;assumptions&quot;,
+    &quot;caveats&quot;
+  ],
+  &quot;title&quot;: &quot;AgentAnswer&quot;,
+  &quot;type&quot;: &quot;object&quot;
+}</pre></details>
+<h2 id="5-flow-and-gaps">5. Flow and gaps</h2>
+<h3 id="architecture">Architecture</h3>
+<pre class="mermaid">flowchart LR
+    UI[&quot;React client (Vite :5173)&lt;br/&gt;src/api.ts&quot;] --&gt;|&quot;POST /api/chat&lt;br/&gt;(proxy /api → :5080)&quot;| API[&quot;FastAPI app/main.py&lt;br/&gt;error handlers 400/502/500&quot;]
+    API --&gt; SVC[&quot;ChatService&lt;br/&gt;chat/service.py&quot;]
+    SVC --&gt; SW{&quot;ANTHROPIC_API_KEY set?&lt;br/&gt;(main.default_client)&quot;}
+    SW --&gt;|yes| CC[&quot;ClaudeClient&lt;br/&gt;chat/claude_client.py&quot;]
+    SW --&gt;|no| MC[&quot;MockClient&lt;br/&gt;chat/mock_client.py&quot;]
+    CC &lt;--&gt;|&quot;messages.create&lt;br/&gt;tools + output_config.format&quot;| ANT[(&quot;Anthropic API&lt;br/&gt;claude-sonnet-5-5&quot;)]
+    CC --&gt; REG[&quot;tools/registry.py&lt;br/&gt;validate input, errors → is_error&quot;]
+    MC --&gt; REG
+    REG --&gt; TOOLS[&quot;list_hubs · rank_hubs · compare_hubs&lt;br/&gt;get_hub_risk · get_weather_stat&quot;]
+    TOOLS --&gt; SC[&quot;scoring.py&lt;br/&gt;(pure functions)&quot;]
+    TOOLS --&gt; DB[(&quot;SQLite data/app.db&quot;)]
+    TOOLS -.-&gt;|&quot;cache miss only&quot;| OM[&quot;Open-Meteo archive&lt;br/&gt;ingest/open_meteo.py&quot;]
+    ING[&quot;ingest CLI&lt;br/&gt;python -m app.ingest nri | open_meteo&quot;] --&gt; DB
+    NRI[&quot;data/nri_counties_subset.csv&lt;br/&gt;+ hubs.json&quot;] --&gt; ING
+    OM --&gt; DB
+    EV[&quot;evals/run_evals.py&lt;br/&gt;--mode mock|live&quot;] --&gt; CC
+    EV --&gt; MC</pre>
+<h3 id="sequence-one-request-q4-real-client">Sequence: one request (Q4, real client)</h3>
+<pre class="mermaid">sequenceDiagram
+    autonumber
+    participant U as React client
+    participant F as FastAPI /api/chat
+    participant S as ChatService
+    participant C as ClaudeClient
+    participant A as Anthropic API
+    participant R as tools/registry
+    participant D as SQLite + scoring
+    U-&gt;&gt;F: POST {&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Why is the Dallas hub&#x27;s ... high?&quot;}]}
+    F-&gt;&gt;S: ChatRequest (Pydantic-validated, else 400)
+    S-&gt;&gt;C: answer(messages)
+    loop until stop_reason != tool_use (max 6 tool rounds)
+        C-&gt;&gt;A: messages.create(system, tools=registry.definitions(), output_config.format=AgentAnswer schema, messages)
+        A--&gt;&gt;C: stop_reason=tool_use, e.g. get_hub_risk(hub_id=&quot;DAL&quot;)
+        C-&gt;&gt;R: call(name, input) per tool_use block
+        R-&gt;&gt;D: validate input, risk(conn, hub)
+        D--&gt;&gt;R: HubRisk JSON (or ToolErrorBody, is_error=true)
+        R--&gt;&gt;C: (json, is_error), appended to trace
+        C-&gt;&gt;C: echo assistant content, then one user message with all tool_results
+    end
+    Note over C,A: round 6+1 with tool_use → UpstreamError (this is the live Q4 failure)
+    A--&gt;&gt;C: stop_reason=end_turn, text = AgentAnswer JSON
+    C-&gt;&gt;C: AgentAnswer.model_validate_json (invalid → 1 corrective retry → else UpstreamError)
+    Note over C: refusal → UpstreamError, tools_used overwritten from trace
+    C--&gt;&gt;S: AgentResult(answer, trace)
+    S--&gt;&gt;F: ChatResponse(reply=answer.answer, structured=answer)
+    F--&gt;&gt;U: 200 JSON (UpstreamError → 502, other exception → 500)</pre>
+<h3 id="repo-tree-depth-3-venv-node-modules-git-pycache-skipped">Repo tree (depth 3; .venv, node_modules, .git, __pycache__ skipped)</h3>
+<pre class="code">weather-risk-agent/
+├── client/
+│   ├── dist/  (gitignored)
+│   │   ├── assets/  (gitignored)
+│   │   ├── favicon.svg  (gitignored)
+│   │   ├── icons.svg  (gitignored)
+│   │   └── index.html  (gitignored)
+│   ├── public/
+│   │   ├── favicon.svg
+│   │   └── icons.svg
+│   ├── src/
+│   │   ├── api.ts
+│   │   ├── App.css
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── .oxlintrc.json
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── tsconfig.app.json
+│   ├── tsconfig.json
+│   ├── tsconfig.node.json
+│   └── vite.config.ts
+├── data/
+│   ├── raw/  (gitignored)
+│   │   └── NRI_Table_Counties.zip  (gitignored)
+│   ├── app.db  (gitignored)
+│   ├── hubs.json
+│   ├── nri_counties_subset.csv
+│   └── nri_counties_subset.meta.json
+├── docs/
+│   ├── ASSIGNMENT.md  (gitignored)
+│   ├── status.html
+│   └── status.md
+├── evals/
+│   ├── results/
+│   │   ├── live_20261218_163527.json
+│   │   ├── live_20261218_185231.json
+│   │   ├── live_20261218_185532.json
+│   │   ├── mock_20261218_163310.json  (gitignored)
+│   │   └── mock_20261218_185426.json  (gitignored)
+│   ├── cases.yaml
+│   └── run_evals.py
+├── scripts/
+│   ├── gen_status.py
+│   └── smoke_test.py
+├── server/
+│   ├── src/
+│   │   └── app/
+│   ├── tests/
+│   │   ├── conftest.py
+│   │   ├── test_agent_loop.py
+│   │   ├── test_api.py
+│   │   ├── test_ingest_nri.py
+│   │   ├── test_scoring.py
+│   │   ├── test_tools.py
+│   │   └── test_weather_stat.py
+│   ├── .python-version
+│   ├── pyproject.toml
+│   ├── README.md
+│   └── uv.lock
+├── session/
+├── .env  (gitignored)
+├── .env.example
+├── .gitignore
+├── CLAUDE.md
+├── DECISIONS.md
+├── PLAN.md
+└── README.md</pre>
+<h3 id="gaps-priority-order">Gaps (priority order)</h3>
+<p>Effort figures are estimates by the reviewer, not measured. The assignment text is not in the repo, so assignment-level requirements are <strong>unverified</strong> and only what PLAN.md/CLAUDE.md state is checked.</p>
+<div class="tw"><table><thead><tr><th>#</th><th>gap</th><th>detail</th><th>estimated effort</th></tr></thead><tbody><tr><td>1</td><td>Open live failures</td><td>unknown_hub_boise: UpstreamError: Agent exceeded 6 tool rounds without answering. (calls: get_hub_risk, list_hubs, get_hub_risk, list_hubs, get_hub_risk, get_hub_risk). Latest live run also shows repeated identical tool calls in passing cases (see the trace in the results file).</td><td>1–2 h (diagnose the re-call loop, then fix with your approval)</td></tr><tr><td>2</td><td>PLAN step 8: frontend</td><td>App.tsx is the unmodified template: generic title, a “Tel Aviv branches” hint, shows only <code>reply</code> (no hubs, assumptions or caveats from <code>structured</code>), no example questions. Not run in this review.</td><td>1–1.5 h</td></tr><tr><td>3</td><td>run.ps1 missing</td><td>CLAUDE.md lists <code>./run.ps1</code> (server + client) as the main command; the file does not exist.</td><td>15 min</td></tr><tr><td>4</td><td>PLAN step 9: README</td><td>README.md is 654 B with notes only: no setup (uv, npm, .env, ingest, prefetch), run, eval commands, KPI summary, assumptions or Next steps (PLAN.md lists Next steps for the README). Sections the assignment requires: unverified.</td><td>45 min</td></tr><tr><td>5</td><td>PLAN step 9: docs/ARCHITECTURE.md</td><td>Missing (docs/ is empty apart from this review). Diagrams from section 5 can seed it.</td><td>30–45 min</td></tr><tr><td>6</td><td>PLAN step 9: session export</td><td>session/ is empty (0 files). PLAN.md: Claude Code transcripts + claude.ai planning chat export. Needs a check for secrets/PII (contact email) before committing.</td><td>20–30 min</td></tr><tr><td>7</td><td>Assignment deliverables</td><td>See “Assignment checklist” below: 8 of 16 items not done.</td><td>see checklist</td></tr><tr><td>8</td><td>Eval robustness (minor)</td><td>Single live run; no partial/missing-data eval case (covered by pytest only); mock results file predates commit 71d168b by about 2 minutes (code unchanged except DECISIONS.md, per the commit).</td><td>15 min to rerun mock + live</td></tr><tr><td>9</td><td>Bonus: NWS alerts ingest</td><td>Not started (no ingest/nws.py; nws_alerts 0 rows). PLAN: “If time”.</td><td>1.5–2 h</td></tr><tr><td>10</td><td>Bonus: score-change alert + scheduled refresh</td><td>Not started (hub_scores 0 rows, refresh_runs 3 rows = manual ingest CLI runs, no scheduler).</td><td>1.5–2 h</td></tr><tr><td>11</td><td>Bonus: deploy</td><td>Not started; Open-Meteo non-commercial licence noted in README.</td><td>1–2 h</td></tr><tr><td>12</td><td>Bonus: voice</td><td>Not started; PLAN.md lists Voice under Out of scope.</td><td>— (out of scope)</td></tr></tbody></table></div>
+<h3 id="assignment-checklist-docs-assignment-md">Assignment checklist (docs/ASSIGNMENT.md)</h3>
+<p>Each item is a line of docs/ASSIGNMENT.md (the generator checks the text is still there); status comes from repo facts collected above.</p>
+<div class="tw"><table><thead><tr><th>assignment item</th><th>status</th><th>evidence</th></tr></thead><tbody><tr><td>Use public APIs to gather weather and hazard data</td><td>done</td><td>FEMA NRI (nri_county 22624 rows) + Open-Meteo archive (daily_weather 4380 rows); NWS not ingested</td></tr><tr><td>Rank or compare hubs based on your defined logic or KPI</td><td>done</td><td>rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles)</td></tr><tr><td>Explain its reasoning clearly</td><td>done</td><td>get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: True</td></tr><tr><td>Support conversational follow-up questions</td><td>done</td><td>stateless: client sends history; live follow-up cases: followup_chicago_after_q1=True, followup_freezing_after_q3=True</td></tr><tr><td>Include some deterministic scoring or ranking logic</td><td>done</td><td>scoring.py (pure functions) + tests; pytest: 74 passed in 4.27s</td></tr><tr><td>Include a chat interface to talk with the agent</td><td>partial</td><td>client/src/App.tsx is the unmodified template (shows reply only)</td></tr><tr><td>(voice is a bonus)</td><td>not started</td><td>out of scope in PLAN.md</td></tr><tr><td>Bonus: a scheduled or webhook-triggered alert when a hub&#x27;s risk score changes</td><td>not started</td><td>hub_scores 0 rows; no scheduler</td></tr><tr><td>Expose the agent through an API that the chat interface uses</td><td>done</td><td>POST /api/chat probed: 200, 400, 400, 502, 500</td></tr><tr><td>Enforce a structured output format (JSON schema) between the LLM and your code</td><td>done</td><td>output_config.format = AgentAnswer schema + Pydantic re-validation</td></tr><tr><td>Include a small evaluation set and a way to run it</td><td>done</td><td>evals/cases.yaml + evals/run_evals.py --mode mock|live; mock: 8/8 cases passed, 30/30 checks passed; live: 7/8 cases passed, 28/29 checks passed</td></tr><tr><td>Clearly communicate assumptions, uncertainty and scoping</td><td>partial</td><td>AgentAnswer assumptions/caveats, PLAN.md Assumptions/Out of scope; README does not state them yet</td></tr><tr><td>Source code, with instructions to run it</td><td>partial</td><td>README has no run instructions</td></tr><tr><td>Deploying it to a URL is preferred, but not mandatory</td><td>not started</td><td>no deploy config</td></tr><tr><td>Short design/architecture document</td><td>not started</td><td>docs/ARCHITECTURE.md exists: False (must cover architecture, repo structure, data storage choice)</td></tr><tr><td>The full session with the AI agent you worked with</td><td>not started</td><td>session/ files: 0 (mandatory)</td></tr></tbody></table></div>
+</main>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+mermaid.initialize({startOnLoad: true, securityLevel: "strict", theme: "neutral"});
+</script>
+</body></html>

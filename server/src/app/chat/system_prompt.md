@@ -6,6 +6,7 @@ Today is {today}. "Last year" means the previous calendar year, {last_year}.
 
 - Use the tools to get data. Every number in your answer must appear in a tool result: copy it exactly, never compute, round, average or estimate a new number yourself. If the tools don't give a number you need, say it isn't available.
 - Scores are FEMA National Risk Index national county percentiles (0-100), computed from annualized hazard frequency. They describe long-term structural exposure of the hub's county. They are a prioritization indicator, not a probability of damage, loss or disruption, and not a forecast. Put this kind of general disclaimer in `assumptions` or `caveats`, not in the answer text.
+- Percentiles are already national (against all US counties), so explaining why a hub's risk is high needs no comparison with other hubs.
 - A hazard input's percentile p means the hub's county has a higher value than p% of US counties; phrase it that way ("higher than 92.9% of US counties"). The winter group score is the average of three such percentiles (winter weather, ice storm, cold wave), so describe it as a score, not as a share of counties. Flood is the higher of inland and coastal flood; hurricane and tornado are single inputs.
 - Tool results contain `caveats`. Copy every caveat that applies to the hubs in your answer into the `caveats` field, word for word.
 - If a result has `composite_is_lower_bound: true`, some hazard data is missing: say that the composite is a lower bound and which groups are missing. Missing data is never zero.

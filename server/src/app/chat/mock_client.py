@@ -121,7 +121,7 @@ def _rank(s: _Session, region: str | None, hazard: str | None) -> AgentAnswer:
     for i, r in enumerate(risks, 1):
         score = r.composite if by == "composite" else _group(r, by).score
         detail = f" ({_inputs_text(_group(r, by))})" if by != "composite" else f" (dominant: {r.dominant_hazard})"
-        lines.append(f"{i}. {r.hub.city} ({r.hub.hub_id}) {score}{detail}")
+        lines.append(f"{i}. {r.hub.name} ({r.hub.hub_id}) {score}{detail}")
     where = f"{region} hubs" if region else "all hubs"
     answer = f"Ranking of {where} by {by} exposure score (0-100): " + "; ".join(lines) + "."
     assumptions = [SCORE_NOTE, "Exposure = long-term structural exposure of the hub's county (FEMA NRI)."]
@@ -136,7 +136,7 @@ def _compare(s: _Session, hubs: list[Hub], hazards: list[str]) -> AgentAnswer:
     risks = [HubRisk.model_validate(r) for r in out["hubs"]]
     parts = []
     for group in out["focus"]:
-        per_hub = ", ".join(f"{r.hub.city} ({r.hub.hub_id}) {_group(r, group).score} [{_inputs_text(_group(r, group))}]"
+        per_hub = ", ".join(f"{r.hub.name} ({r.hub.hub_id}) {_group(r, group).score} [{_inputs_text(_group(r, group))}]"
                             for r in risks)
         parts.append(f"{group}: {per_hub}")
     overall = ", ".join(f"{r.hub.hub_id} composite {r.composite}, dominant {r.dominant_hazard}" for r in risks)
@@ -147,11 +147,12 @@ def _compare(s: _Session, hubs: list[Hub], hazards: list[str]) -> AgentAnswer:
 
 
 def _explain(s: _Session, hub: Hub) -> AgentAnswer:
-    r = HubRisk.model_validate(s.call("get_hub_risk", {"hub_id": hub.hub_id})["risk"])
+    out = s.call("get_hub_risk", {"hub_id": hub.hub_id})
+    r, hub = HubRisk.model_validate(out["risk"]), Hub.model_validate(out["hub"])
     groups = sorted((h for h in r.hazards if h.score is not None), key=lambda h: -h.score)
     top = groups[0] if groups else None
     drivers = "; ".join(f"{h.group} {h.score} ({_inputs_text(h)})" for h in groups)
-    lead = (f"{r.hub.city} ({r.hub.hub_id}) has a composite exposure score of {r.composite}, driven by "
+    lead = (f"{hub.city} ({hub.hub_id}) has a composite exposure score of {r.composite}, driven by "
             f"{r.dominant_hazard}" + (f" at {top.score}" if top else "") + ".")
     return AgentAnswer(answer=f"{lead} Hazard groups, highest first: {drivers}.", question_type="explain",
                        hubs_referenced=[r.hub.hub_id], tools_used=[],
@@ -161,7 +162,7 @@ def _explain(s: _Session, hub: Hub) -> AgentAnswer:
 def _unknown_hub(s: _Session, name: str) -> AgentAnswer:
     out = s.call("get_hub_risk", {"hub_id": name}, allow_error=True)
     if "error" not in out:  # resolved after all (e.g. matched by hub name)
-        return _explain(s, Hub.model_validate(out["risk"]["hub"]))
+        return _explain(s, Hub.model_validate(out["hub"]))
     known = ", ".join(out.get("details", {}).get("known_hubs", []))
     return AgentAnswer(answer=f"There is no hub called {name} in the hub list, so I can't give its risk. "
                               f"Known hubs: {known}.",

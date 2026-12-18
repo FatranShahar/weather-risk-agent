@@ -130,6 +130,8 @@ def run_case(client: ChatClient, case: dict[str, Any]) -> dict[str, Any]:
                   for name, spec in case["expect"].items()]
     except UpstreamError as e:
         checks = [{"check": "run", "passed": False, "detail": f"UpstreamError: {e}"}]
+        turns_out.append({"user": history[-1].content, "answer": None, "error": str(e),
+                          "trace": [c.model_dump() for c in e.trace]})
     return {"id": case["id"], "passed": all(c["passed"] for c in checks), "seconds": round(time.perf_counter() - started, 1),
             "checks": checks, "turns": turns_out}
 
@@ -151,8 +153,11 @@ def print_table(results: list[dict[str, Any]]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["mock", "live"], default="mock")
+    parser.add_argument("--case", action="append", help="run only this case id (repeatable)")
     args = parser.parse_args()
     cases = yaml.safe_load((EVALS_DIR / "cases.yaml").read_text(encoding="utf-8"))
+    if args.case:
+        cases = [c for c in cases if c["id"] in args.case]
     client = make_client(args.mode)
     results = [run_case(client, case) for case in cases]
     print_table(results)

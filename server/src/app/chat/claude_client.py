@@ -44,8 +44,15 @@ class ClaudeClient:
             conn.close()
 
     def _loop(self, conn: sqlite3.Connection, convo: list[dict[str, Any]]) -> AgentResult:
-        system, tools = system_prompt(date.today()), registry.definitions()
         trace: list[ToolCall] = []
+        try:
+            return self._rounds(conn, convo, trace)
+        except UpstreamError as e:
+            e.trace = list(trace)  # keep the calls made so far for diagnosis
+            raise
+
+    def _rounds(self, conn: sqlite3.Connection, convo: list[dict[str, Any]], trace: list[ToolCall]) -> AgentResult:
+        system, tools = system_prompt(date.today()), registry.definitions()
         tool_rounds, retried = 0, False
         while True:
             response = self._create(system, tools, convo)
@@ -54,7 +61,7 @@ class ClaudeClient:
                 tool_rounds += 1
                 if tool_rounds > self.max_tool_rounds:
                     raise UpstreamError(f"Agent exceeded {self.max_tool_rounds} tool rounds without answering.")
-                convo.append({"role": "user", "content": _run_tools(response.content, conn, trace)})
+                convo.append({"role": "user", "content": _run_tools(response.content, conn, trace, tool_rounds)})
                 continue
             if response.stop_reason == "refusal":
                 raise UpstreamError("The model declined to answer this request.")
@@ -84,13 +91,15 @@ class ClaudeClient:
             raise UpstreamError("Could not reach the Anthropic API.") from e
 
 
-def _run_tools(content: list[Any], conn: sqlite3.Connection, trace: list[ToolCall]) -> list[dict[str, Any]]:
+def _run_tools(content: list[Any], conn: sqlite3.Connection, trace: list[ToolCall], round_: int) -> list[dict[str, Any]]:
     """One tool_result per tool_use, all in one user message; failures go back with is_error."""
     results = []
+    text = "".join(b.text for b in content if b.type == "text")
     for block in content:
         if block.type == "tool_use":
             output, is_error = registry.call(block.name, block.input, conn)
-            trace.append(ToolCall(name=block.name, input=block.input, output=output, is_error=is_error))
+            trace.append(ToolCall(name=block.name, input=block.input, output=output, is_error=is_error,
+                                  round=round_, model_text=text))
             log.info("tool %s(%s) -> %s bytes%s", block.name, block.input, len(output), " ERROR" if is_error else "")
             results.append({"type": "tool_result", "tool_use_id": block.id, "content": output, "is_error": is_error})
     return results

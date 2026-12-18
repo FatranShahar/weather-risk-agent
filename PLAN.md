@@ -95,16 +95,17 @@ DataStatus  = Literal["ok","missing","stale","not_applicable"]
 
 Hub: hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality
 Method      = Literal["area_weighted_rate","county_reported_events_per_area"]
-HazardInput: code, afreq, pctl, rating, data_status, method      # method is per input: flood mixes IFLD and CFLD
+HubRef: hub_id, name, state, region
+HazardInput: code, pctl, data_status, method      # method is per input: flood mixes IFLD and CFLD; afreq and the NRI rating stay in the DB, not in tool output
 HazardScore: group, score: float|None, data_status, inputs: list[HazardInput]
-HubRisk: hub: Hub, hazards: list[HazardScore], composite, composite_is_lower_bound, dominant_hazard, completeness, caveats: list[str]
-Every tool output has one top-level `source` string. rank_hubs(hazard=…) and compare_hubs(hazards=…) return only the requested groups in `hazards`; composite, dominant_hazard and caveats still cover all groups. get_hub_risk returns {source, risk: HubRisk} with all groups.
+HubRisk: hub: HubRef, hazards: list[HazardScore], composite, composite_is_lower_bound, dominant_hazard, completeness, caveats: list[str]
+Every tool output has one top-level `source` string. rank_hubs(hazard=…) and compare_hubs(hazards=…) return only the requested groups in `hazards`; composite, dominant_hazard and caveats still cover all groups. get_hub_risk returns {source, hub: Hub, risk: HubRisk} with all groups (the full hub only here).
 
 Tools:
 list_hubs(region: str|None) -> list[Hub]
 rank_hubs(region: str|None, hazard: HazardGroup|None, top_n: int=5) -> list[HubRisk] (sorted)
 compare_hubs(hub_ids: list[str] (2..5), hazards: list[HazardGroup]|None) -> list[HubRisk]
-get_hub_risk(hub_id: str) -> {source, risk: HubRisk}
+get_hub_risk(hub_id: str) -> {source, hub: Hub, risk: HubRisk}
 get_weather_stat(hub_id: str, metric: Literal["snow_days_pct","freeze_days_pct"], year: int) -> {source, hub_id, metric, year, period_start, period_end, partial_year, value, numerator, denominator, missing_days, threshold, definition}
 
 AgentAnswer (final answer via output_config.format = AgentAnswer JSON schema):

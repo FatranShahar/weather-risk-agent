@@ -9,6 +9,7 @@ Weather Risk Intelligence Agent. React + Vite + TS client, Python FastAPI server
 - **Log decisions** in `DECISIONS.md`: one line each, saying what was proposed, what was chosen and why. This includes proposals the user rejected.
 - **One build step at a time**, as in `PLAN.md`. Finish, test, report, stop.
 - **Never claim something works without running it.** Report the actual command and output.
+- **Regenerate the status before every step commit** (`uv run --project server python scripts/gen_status.py`) and include `docs/status.md` and `docs/status.html` in that commit. `docs/ASSIGNMENT.md` is the client's text: read it, never commit it (gitignored).
 
 ## Structure
 
@@ -88,6 +89,7 @@ cd server; uv run python -m app.ingest all           # nri | open_meteo | nws | 
 cd server; uv run pytest
 uv run --project server python evals/run_evals.py    # from repo root
 uv run --project server python scripts/smoke_test.py
+uv run --project server python scripts/gen_status.py  # writes docs/status.md + docs/status.html
 npm run dev --prefix client
 npm run build --prefix client
 ```

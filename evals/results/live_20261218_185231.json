@@ -1,0 +1,119 @@
+{
+  "mode": "live",
+  "model": "claude-sonnet-5-5",
+  "run_at": "2026-12-18T18:52:31",
+  "summary": "live: 1/1 cases passed, 4/4 checks passed",
+  "cases": [
+    {
+      "id": "q4_dallas_why",
+      "passed": true,
+      "seconds": 12.6,
+      "checks": [
+        {
+          "check": "question_type",
+          "passed": true,
+          "detail": "got explain"
+        },
+        {
+          "check": "first_hub",
+          "passed": true,
+          "detail": "hubs_referenced=['DAL']"
+        },
+        {
+          "check": "tool_dominant",
+          "passed": true,
+          "detail": "DAL dominant_hazard=tornado"
+        },
+        {
+          "check": "grounded",
+          "passed": true,
+          "detail": "9 decimal(s) all in tool results"
+        }
+      ],
+      "turns": [
+        {
+          "user": "Why is the Dallas hub's weather disruption risk high?",
+          "answer": {
+            "answer": "The Dallas hub (DAL, Dallas County, TX) has a composite score of 96.2, and tornado exposure drives it. The composite is the hub's highest hazard-group score. The scores by group:\n- Tornado, 96.2: the county's tornado value is higher than 96.2% of US counties.\n- Flood, 88.7: this comes from inland flood, which is higher than 88.7% of US counties. Coastal flood is not applicable.\n- Hurricane, 50.8: the county's value is higher than 50.8% of US counties, and the rating is Relatively Low.\n- Winter, 47.3: this is the average of three percentiles. Ice storm is high at 88.4. Winter weather is 21.5 and cold wave is 32.0.\nThe tool data is complete for all hazard groups, so the composite is not a lower bound.",
+            "question_type": "explain",
+            "hubs_referenced": [
+              "DAL"
+            ],
+            "tools_used": [
+              "get_hub_risk"
+            ],
+            "assumptions": [
+              "\"Dallas\" refers to the Dallas Hub (DAL).",
+              "Scores are FEMA National Risk Index national county percentiles (0-100). They show long-term structural exposure of the hub's county. They are a prioritization indicator, not a probability of damage, loss or disruption, and not a forecast."
+            ],
+            "caveats": [
+              "Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure."
+            ]
+          },
+          "trace": [
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 1,
+              "model_text": ""
+            },
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 2,
+              "model_text": ""
+            },
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 3,
+              "model_text": ""
+            },
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 4,
+              "model_text": ""
+            },
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 5,
+              "model_text": ""
+            },
+            {
+              "name": "get_hub_risk",
+              "input": {
+                "hub_id": "Dallas"
+              },
+              "output": "{\"source\":\"FEMA National Risk Index, December 2025 release, county table. Scores are national percentiles across US counties (0-100), computed by this app; a prioritization indicator, not a probability of loss.\",\"risk\":{\"hub\":{\"hub_id\":\"DAL\",\"name\":\"Dallas Hub\",\"city\":\"Dallas\",\"state\":\"TX\",\"county_fips\":\"48113\",\"county_name\":\"Dallas\",\"lat\":32.7767,\"lon\":-96.797,\"region\":\"South\",\"criticality\":\"high\"},\"hazards\":[{\"group\":\"winter\",\"score\":47.3,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"WNTW\",\"afreq\":4.052631578947395,\"pctl\":21.5,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"ISTM\",\"afreq\":1.226073130007114,\"pctl\":88.4,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"},{\"code\":\"CWAV\",\"afreq\":0.94736842105263,\"pctl\":32.0,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"hurricane\",\"score\":50.8,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"HRCN\",\"afreq\":0.011526913696095,\"pctl\":50.8,\"rating\":\"Relatively Low\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"flood\",\"score\":88.7,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"IFLD\",\"afreq\":4.607142857142857,\"pctl\":88.7,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"county_reported_events_per_area\"},{\"code\":\"CFLD\",\"afreq\":0.0,\"pctl\":0.0,\"rating\":\"Not Applicable\",\"data_status\":\"not_applicable\",\"method\":\"area_weighted_rate\"}]},{\"group\":\"tornado\",\"score\":96.2,\"data_status\":\"ok\",\"inputs\":[{\"code\":\"TRND\",\"afreq\":0.927770103704267,\"pctl\":96.2,\"rating\":\"Very High\",\"data_status\":\"ok\",\"method\":\"area_weighted_rate\"}]}],\"composite\":96.2,\"composite_is_lower_bound\":false,\"dominant_hazard\":\"tornado\",\"completeness\":1.0,\"caveats\":[\"Inland flooding is ranked on NRI county-reported flood event-days per square mile. Flood reports concentrate in populous counties (Spearman rho = 0.45 with population), so urban counties may rank higher partly because of reporting, not only exposure.\"]}}",
+              "is_error": false,
+              "round": 6,
+              "model_text": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,3 +6,4 @@ client/dist/
 data/raw/
 data/app.db
 evals/results/mock_*.json
+docs/ASSIGNMENT.md

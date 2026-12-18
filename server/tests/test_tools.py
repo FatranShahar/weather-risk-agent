@@ -68,3 +68,22 @@ def test_registry_definitions_use_pydantic_schemas() -> None:
     defs = {d["name"]: d for d in registry.definitions()}
     assert set(defs) == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk", "get_weather_stat"}
     assert defs["rank_hubs"]["input_schema"] == RankHubsInput.model_json_schema()
+
+
+def test_tool_output_has_no_afreq_or_rating(conn: sqlite3.Connection) -> None:
+    # afreq (raw, IFLD not the ranked value) and the EAL-based rating contradicted pctl and confused the model
+    calls = [("rank_hubs", {"region": "Midwest"}), ("compare_hubs", {"hub_ids": ["MIA", "HOU"]}),
+             ("get_hub_risk", {"hub_id": "DAL"})]
+    for name, args in calls:
+        out, is_error = registry.call(name, args, conn)
+        assert not is_error and '"afreq"' not in out and '"rating"' not in out, name
+
+
+def test_rank_and_compare_carry_brief_hub_get_hub_risk_full_hub(conn: sqlite3.Connection) -> None:
+    brief = {"hub_id", "name", "state", "region"}
+    ranked = json.loads(registry.call("rank_hubs", {"region": "Midwest"}, conn)[0])
+    assert all(set(r["hub"]) == brief for r in ranked["results"])
+    compared = json.loads(registry.call("compare_hubs", {"hub_ids": ["MIA", "HOU"]}, conn)[0])
+    assert all(set(h["hub"]) == brief for h in compared["hubs"])
+    full = json.loads(registry.call("get_hub_risk", {"hub_id": "DAL"}, conn)[0])
+    assert full["hub"]["county_fips"] == "48113" and set(full["risk"]["hub"]) == brief

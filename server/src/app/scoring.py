@@ -4,7 +4,7 @@ import math
 from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 
-from app.models import DataStatus, HazardCode, HazardGroup, HazardInput, HazardScore, Hub, HubRisk, Method
+from app.models import DataStatus, HazardCode, HazardGroup, HazardInput, HazardScore, Hub, HubRef, HubRisk, Method
 
 GROUPS: dict[HazardGroup, tuple[HazardCode, ...]] = {
     "winter": ("WNTW", "ISTM", "CWAV"),
@@ -94,11 +94,11 @@ def hub_risk(
             group=group,
             score=floor1(score),
             data_status=group_status([nri[c][3] for c in codes]),
-            inputs=[HazardInput(code=c, afreq=nri[c][0], pctl=floor1(nri[c][1]), rating=nri[c][2],
-                                data_status=nri[c][3], method=METHOD[c]) for c in codes],
+            inputs=[HazardInput(code=c, pctl=floor1(nri[c][1]), data_status=nri[c][3], method=METHOD[c])
+                    for c in codes],
         ))
     comp, dominant, completeness = composite(scores, tie_order)
-    return HubRisk(hub=hub, hazards=hazards, composite=floor1(comp), composite_is_lower_bound=completeness < 1,
+    return HubRisk(hub=HubRef.model_validate(hub.model_dump()), hazards=hazards, composite=floor1(comp), composite_is_lower_bound=completeness < 1,
                    dominant_hazard=dominant, completeness=completeness, caveats=_caveats(nri))
 
 

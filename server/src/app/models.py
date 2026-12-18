@@ -25,11 +25,19 @@ class Hub(BaseModel):
     criticality: Literal["high", "medium", "low"]  # stored, not scored
 
 
+class HubRef(BaseModel):
+    """The hub fields a risk result carries; get_hub_risk returns the full Hub alongside."""
+    hub_id: str
+    name: str
+    state: str
+    region: Region
+
+
 class HazardInput(BaseModel):
+    # NRI afreq and the EAL-based *_RISKR rating stay in the DB and in scoring, but not in tool output:
+    # the rating contradicts the percentile (DAL WNTW "Very High" at pctl 21.5) and confused the model.
     code: HazardCode
-    afreq: float | None = Field(description="NRI annualized frequency as published; null when missing")
     pctl: float | None = Field(description="National percentile 0-100, floored to 1 decimal; null when missing")
-    rating: str = Field(description="NRI *_RISKR rating as published")
     data_status: DataStatus
     method: Method
 
@@ -42,7 +50,7 @@ class HazardScore(BaseModel):
 
 
 class HubRisk(BaseModel):
-    hub: Hub
+    hub: HubRef
     hazards: list[HazardScore]
     composite: float | None = Field(description="max of available group scores, floored to 1 decimal")
     composite_is_lower_bound: bool = Field(description="true when completeness < 1")
@@ -104,6 +112,7 @@ class GetHubRiskInput(BaseModel):
 
 class GetHubRiskOutput(BaseModel):
     source: str
+    hub: Hub
     risk: HubRisk = Field(description="full breakdown, all hazard groups")
 
 
@@ -172,6 +181,8 @@ class ToolCall(BaseModel):
     input: dict[str, object]
     output: str = Field(description="serialized tool result, exactly as sent to the model")
     is_error: bool
+    round: int = Field(default=1, description="model response (tool round) that requested this call, from 1")
+    model_text: str = Field(default="", description="text the model wrote in that same response, if any")
 
 
 class AgentResult(BaseModel):
