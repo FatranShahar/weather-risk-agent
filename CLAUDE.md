@@ -17,7 +17,7 @@ Weather Risk Intelligence Agent. React + Vite + TS client, Python FastAPI server
 server/                       Python 3.13, FastAPI (port 5080), managed with uv
   pyproject.toml
   src/app/
-    main.py                   wiring, CORS, error handlers, POST /api/chat, startup mode log
+    main.py                   wiring, CORS, error handlers, GET /api/health, POST /api/chat, startup mode log
     config.py                 settings from env (model, max_tokens, max_tool_rounds, db path)
     models.py                 ALL Pydantic models: domain, tool I/O, AgentAnswer, chat DTOs
     db.py                     sqlite3 connection + schema creation
@@ -79,6 +79,8 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 - request: `{"messages":[{"role":"user"|"assistant","content":"..."}]}`
 - response: `{"reply": "<AgentAnswer.answer>", "structured": <AgentAnswer>}`
 - error: `{"detail": "..."}`
+
+`GET /api/health` -> `{"mode": "real"|"mock", "model": "<id>"|null, "nri_version": "...", "hubs": 12}` (the UI header shows mode + model)
 
 ## Commands
 

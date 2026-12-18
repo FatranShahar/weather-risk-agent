@@ -152,7 +152,7 @@ with TestClient(probe_app) as c:
     probes.append(['{"foo": 1}', r.status_code, r.json()])
 for label, exc, code_note in [("client raises UpstreamError", UpstreamError("probe"), ""),
                               ("client raises RuntimeError", RuntimeError("probe"), "")]:
-    with TestClient(create_app(_Raises(exc), "probe"), raise_server_exceptions=False) as c:
+    with TestClient(create_app(_Raises(exc), "mock"), raise_server_exceptions=False) as c:
         r = c.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}]})
         probes.append([label, r.status_code, r.json()])
 
@@ -261,7 +261,11 @@ step_status = {
     "5": ("done", commit_of.get("step 5"), tests_at(commit_of["step 5"]) + f" at commit; daily_weather rows now: {counts.get('daily_weather')}"),
     "6": ("folded into 4, 5, 7", "—", "Q2 passes live; Q4 fails live (see Gaps)"),
     "7": ("done", commit_of.get("step 7"), f"{ev_summary('mock')} / {ev_summary('live')}"),
-    "8": ("partial", "— (template from initial commit)", "client/src/api.ts posts to /api/chat and Vite proxies /api → :5080; App.tsx is the unmodified template (title “Chat”, hint “Which branches are in Tel Aviv?”) and shows only `reply`, not `structured`; not run in this review"),
+    "8": (("partial", "— (template from initial commit)", "App.tsx is still the template (“Tel Aviv” hint), shows only `reply`")
+          if "Tel Aviv" in (ROOT / "client/src/App.tsx").read_text(encoding="utf-8") else
+          ("done", commit_of.get("step 8", "pending (this commit)"),
+           "App.tsx: title, 4 example questions, New chat, structured details (type, hubs, tools, assumptions, caveats), "
+           "header mode from GET /api/health; `npm run build` not run by the generator; visual check: " + UNV)),
     "9": ("not started", "—", f"docs/ARCHITECTURE.md exists: {(ROOT / 'docs/ARCHITECTURE.md').exists()}; session/ files: {len(list((ROOT / 'session').iterdir()))}; README.md {(ROOT / 'README.md').stat().st_size} B (notes only)"),
     "10": ("not started", "—", f"server/src/app/ingest/nws.py exists: {nws_module}; nws_alerts rows: {counts.get('nws_alerts')}; refresh_runs rows: {counts.get('refresh_runs')}"),
 }
@@ -477,18 +481,19 @@ assignment_rows = [[text, st if text in assignment else "item not found in ASSIG
                    for text, st, ev in CHECKS] if assignment else []
 live = evals["live"][1] if evals["live"] else None
 live_fail = [c for c in live["cases"] if not c["passed"]] if live else []
+live_repeats = sum(x.get('repeat', False) for c in live['cases'] for t in c['turns'] for x in t['trace']) if live else UNV
 gaps = [
     ["1", "Open live failures", ("; ".join(
         f"{c['id']}: " + "; ".join(k["detail"] for k in c["checks"] if not k["passed"])
         + f" (calls: {', '.join(x['name'] for t in c['turns'] for x in t['trace']) or 'no trace'})" for c in live_fail)
         or "none in the latest live run")
-     + ". Latest live run also shows repeated identical tool calls in passing cases (see the trace in the results file).",
-     "1–2 h (diagnose the re-call loop, then fix with your approval)"],
-    ["2", "PLAN step 8: frontend", "App.tsx is the unmodified template: generic title, a “Tel Aviv branches” hint, "
+     + f". Repeated identical tool calls in the latest live run (caught by the loop guard): {live_repeats}.",
+     "—" if not live_fail else "30–60 min per failure"],
+    (["2", "PLAN step 8: frontend", "App.tsx is the unmodified template: generic title, a “Tel Aviv branches” hint, "
      "shows only `reply` (no hubs, assumptions or caveats from `structured`), no example questions. Not run in this review.",
-     "1–1.5 h"],
-    ["3", "run.ps1 missing", "CLAUDE.md lists `./run.ps1` (server + client) as the main command; the file does not exist.",
-     "15 min"],
+     "1–1.5 h"] if template_ui else None),
+    (["3", "run.ps1 missing", "CLAUDE.md lists `./run.ps1` (server + client) as the main command; the file does not exist.",
+     "15 min"] if not (ROOT / "run.ps1").exists() else None),
     ["4", "PLAN step 9: README", f"README.md is {(ROOT / 'README.md').stat().st_size} B with notes only: no setup "
      "(uv, npm, .env, ingest, prefetch), run, eval commands, KPI summary, assumptions or Next steps (PLAN.md lists Next steps "
      "for the README). Sections the assignment requires: unverified.", "45 min"],
@@ -509,6 +514,9 @@ gaps = [
     ["11", "Bonus: deploy", "Not started; Open-Meteo non-commercial licence noted in README.", "1–2 h"],
     ["12", "Bonus: voice", "Not started; PLAN.md lists Voice under Out of scope.", "— (out of scope)"],
 ]
+gaps = [g for g in gaps if g]  # resolved gaps drop out
+for i, g in enumerate(gaps, 1):
+    g[0] = str(i)
 T(["#", "gap", "detail", "estimated effort"], gaps)
 H(3, "Assignment checklist (docs/ASSIGNMENT.md)")
 if assignment_rows:

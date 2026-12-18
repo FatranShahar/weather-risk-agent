@@ -19,7 +19,7 @@ def api(db_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestC
     monkeypatch.setattr(open_meteo, "fetch_daily", lambda hub, s, e: synthetic_year(s.year, snow_days=43))
     path = tmp_path / "api.db"
     path.write_bytes(db_path.read_bytes())
-    return TestClient(create_app(MockClient(path), "mock"))
+    return TestClient(create_app(MockClient(path), "mock", path))
 
 
 def ask(api: TestClient, *contents: str) -> dict:
@@ -81,7 +81,7 @@ def test_upstream_error_is_502() -> None:
         def answer(self, messages: list[ChatMessage]) -> AgentAnswer:
             raise UpstreamError("model returned an invalid answer after one retry")
 
-    r = TestClient(create_app(Failing(), "failing")).post("/api/chat", json={"messages": [{"role": "user", "content": "q"}]})
+    r = TestClient(create_app(Failing(), "mock")).post("/api/chat", json={"messages": [{"role": "user", "content": "q"}]})
     assert r.status_code == 502 and "retry" in r.json()["detail"]
 
 
@@ -90,6 +90,23 @@ def test_unhandled_error_is_500() -> None:
         def answer(self, messages: list[ChatMessage]) -> AgentAnswer:
             raise RuntimeError("boom")
 
-    api = TestClient(create_app(Broken(), "broken"), raise_server_exceptions=False)
+    api = TestClient(create_app(Broken(), "mock"), raise_server_exceptions=False)
     r = api.post("/api/chat", json={"messages": [{"role": "user", "content": "q"}]})
     assert r.status_code == 500 and r.json() == {"detail": "Internal server error."}
+
+
+def test_health_reports_mode_and_data(api: TestClient) -> None:
+    r = api.get("/api/health")
+    assert r.status_code == 200
+    assert r.json() == {"mode": "mock", "model": None, "nri_version": "December 2025", "hubs": 12}
+
+
+def test_health_shows_model_in_real_mode(db_path: Path) -> None:
+    from app import config
+
+    class Never:
+        def answer(self, messages):  # noqa: ANN001, ANN202
+            raise AssertionError("not called")
+
+    body = TestClient(create_app(Never(), "real", db_path)).get("/api/health").json()  # type: ignore[arg-type]
+    assert body["mode"] == "real" and body["model"] == config.CLAUDE_MODEL

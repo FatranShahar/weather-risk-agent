@@ -1,6 +1,6 @@
 # Weather Risk Intelligence Agent: status review
 
-Generated 2026-12-18 19:17 (Asia/Jerusalem) from the repo at HEAD `8eba085`. Working tree: has changes: M DECISIONS.md;  M server/src/app/chat/claude_client.py;  M server/src/app/chat/system_prompt.md;  M server/tests/test_agent_loop.py; ?? evals/results/live_20261218_191620.json; ?? evals/results/live_20261218_191707.json. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
+Generated 2026-12-18 19:27 (Asia/Jerusalem) from the repo at HEAD `90b7425`. Working tree: has changes: M CLAUDE.md;  M DECISIONS.md;  M PLAN.md;  M README.md;  M client/index.html;  M client/src/App.css;  M client/src/App.tsx;  M client/src/api.ts;  M docs/status.html;  M docs/status.md;  M evals/cases.yaml;  M evals/run_evals.py;  M scripts/gen_status.py;  M server/src/app/main.py;  M server/src/app/models.py;  M server/tests/test_api.py; ?? evals/results/live_20261218_192606.json; ?? run.ps1. Every fact below was collected by the generator at that time from git, the SQLite DB, the code (imports), pytest, and the eval results files. Anything that could not be checked is marked “unverified”.
 
 ## 1. Time
 
@@ -8,10 +8,10 @@ Generated 2026-12-18 19:17 (Asia/Jerusalem) from the repo at HEAD `8eba085`. Wor
 |---|---|
 | Start | 2026-12-18 10:00 Asia/Jerusalem (given) |
 | Deadline | 2026-12-19 10:00 Asia/Jerusalem (start + 24h) |
-| Now | 2026-12-18 19:17 |
-| Elapsed | 9h 17m (39% of 24h) |
-| Remaining | 14h 42m |
-| Last commit | 8eba085 at 2026-12-18 19:08 (0h 09m ago) |
+| Now | 2026-12-18 19:27 |
+| Elapsed | 9h 27m (39% of 24h) |
+| Remaining | 14h 32m |
+| Last commit | 90b7425 at 2026-12-18 19:17 (0h 10m ago) |
 
 ### Commit timeline (git log)
 
@@ -25,6 +25,7 @@ Generated 2026-12-18 19:17 (Asia/Jerusalem) from the repo at HEAD `8eba085`. Wor
 | 71d168b | 2026-12-18 16:35 | step 7: evals | 0h 20m |
 | 8314413 | 2026-12-18 19:04 | trace on failure + leaner tool output (Q4 loop not fixed) | 2h 29m |
 | 8eba085 | 2026-12-18 19:08 | loop guard for repeated tool calls (+ probe findings) | 0h 03m |
+| 90b7425 | 2026-12-18 19:17 | forced final answer on repeat + hub list in prompt | 0h 09m |
 
 The first interval is measured from the 10:00 start. Work before the first commit (planning, scaffold, NRI download) is not visible in git.
 
@@ -41,9 +42,9 @@ The first interval is measured from the 10:00 start. Work before the first commi
 | 4 | Agent loop + structured final answer (AgentAnswer) → vertical slice: Q1 end-to-end. | done | 3cc524a | 46 test functions at commit; commit message still says submit_answer, superseded by output_config.format (DECISIONS.md) |
 | 5 | Open-Meteo ingest + `get_weather_stat` → Q3. | done | da3bad8 | 57 test functions at commit; daily_weather rows now: 4380 |
 | 6 | Q2, Q4, follow-ups (conversation history per session). Folded into steps 4, 5 and 7 (tools + loop in 4, follow | folded into 4, 5, 7 | — | Q2 passes live; Q4 fails live (see Gaps) |
-| 7 | Evals runner. | done | 71d168b | mock: 8/8 cases passed, 30/30 checks passed / live: 7/8 cases passed, 29/30 checks passed |
-| 8 | Frontend wired to `/chat`. | partial | — (template from initial commit) | client/src/api.ts posts to /api/chat and Vite proxies /api → :5080; App.tsx is the unmodified template (title “Chat”, hint “Which branches are in Tel Aviv?”) and shows only `reply`, not `structured`; not run in this review |
-| 9 | README + ARCHITECTURE.md + session export. | not started | — | docs/ARCHITECTURE.md exists: False; session/ files: 0; README.md 654 B (notes only) |
+| 7 | Evals runner. | done | 71d168b | mock: 8/8 cases passed, 30/30 checks passed / live: 8/8 cases passed, 30/30 checks passed |
+| 8 | Frontend wired to `/chat`: example questions (Q1–Q4), New chat, full history per request, structured details p | done | pending (this commit) | App.tsx: title, 4 example questions, New chat, structured details (type, hubs, tools, assumptions, caveats), header mode from GET /api/health; `npm run build` not run by the generator; visual check: unverified |
+| 9 | README + ARCHITECTURE.md + session export. | not started | — | docs/ARCHITECTURE.md exists: False; session/ files: 0; README.md 1255 B (notes only) |
 | 10 | If time: NWS alerts + scheduled refresh + score-change alert → deploy. | not started | — | server/src/app/ingest/nws.py exists: False; nws_alerts rows: 0; refresh_runs rows: 3 |
 
 Test counts per commit are `def test_` functions in server/tests at that commit (git grep), not collected pytest items: parametrized tests count once.
@@ -52,12 +53,12 @@ Test counts per commit are `def test_` functions in server/tests at that commit 
 
 ```text
 $ cd server; uv run pytest -q
-80 passed in 3.97s
+82 passed in 3.16s
 ```
 
 ### Latest mock eval
 
-File `evals/results/mock_20261218_191529.json` (not committed, gitignored), run at 2026-12-18T19:15:29, model n/a (mock). **mock: 8/8 cases passed, 30/30 checks passed**
+File `evals/results/mock_20261218_192510.json` (not committed, gitignored), run at 2026-12-18T19:25:10, model n/a (mock). **mock: 8/8 cases passed, 30/30 checks passed**
 
 | case | result | seconds | checks | failed check detail |
 |---|---|---|---|---|
@@ -72,18 +73,18 @@ File `evals/results/mock_20261218_191529.json` (not committed, gitignored), run 
 
 ### Latest live eval
 
-File `evals/results/live_20261218_191707.json` (not committed, gitignored), run at 2026-12-18T19:17:07, model claude-sonnet-5-5. **live: 7/8 cases passed, 29/30 checks passed**
+File `evals/results/live_20261218_192606.json` (not committed, gitignored), run at 2026-12-18T19:26:06, model claude-sonnet-5-5. **live: 8/8 cases passed, 30/30 checks passed**
 
 | case | result | seconds | checks | failed check detail |
 |---|---|---|---|---|
-| q1_midwest_winter | PASS | 6.1 | 5/5 | — |
-| q2_miami_vs_houston | PASS | 6.8 | 4/4 | — |
-| q3_denver_snow_days | PASS | 2.7 | 5/5 | — |
-| q4_dallas_why | PASS | 4.4 | 4/4 | — |
-| followup_chicago_after_q1 | FAIL | 11.9 | 1/2 | grounded: ungrounded: ['72.2'] |
-| followup_freezing_after_q3 | PASS | 5.9 | 5/5 | — |
-| out_of_scope_new_hub | PASS | 2.0 | 3/3 | — |
-| unknown_hub_boise | PASS | 3.6 | 2/2 | — |
+| q1_midwest_winter | PASS | 8.7 | 5/5 | — |
+| q2_miami_vs_houston | PASS | 5.7 | 4/4 | — |
+| q3_denver_snow_days | PASS | 3.2 | 5/5 | — |
+| q4_dallas_why | PASS | 6.6 | 4/4 | — |
+| followup_chicago_after_q1 | PASS | 12.2 | 2/2 | — |
+| followup_freezing_after_q3 | PASS | 9.3 | 5/5 | — |
+| out_of_scope_new_hub | PASS | 2.8 | 3/3 | — |
+| unknown_hub_boise | PASS | 4.9 | 2/2 | — |
 
 ## 3. Data
 
@@ -339,6 +340,7 @@ erDiagram
 
 | method | path | handler |
 |---|---|---|
+| GET | /api/health | health |
 | POST | /api/chat | chat |
 
 FastAPI also serves its built-in routes: `/openapi.json`, `/docs`, `/docs/oauth2-redirect`, `/redoc`. CORS allows http://localhost:5173.
@@ -495,7 +497,7 @@ Handlers registered in app/main.py: RequestValidationError and InvalidChatReques
 | list_hubs | List the company's distribution hubs (id, city, state, county FIPS, US Census region). Use to find hub ids or which hubs are in a region. | — | — | none (supporting) |
 | rank_hubs | Rank hubs by long-term structural weather exposure (FEMA NRI national percentiles, 0-100). Give `hazard` to rank by one hazard group (winter, hurricane, flood, tornado); omit it to rank by composite (= the hub's highest group score). Optionally filter by US Census region. | q1_midwest_winter | q1_midwest_winter | Q1 |
 | compare_hubs | Compare 2-5 hubs side by side: per hazard group score, inputs, composite and dominant hazard. `hub_ids` accepts hub ids or exact city names. `hazards` names the groups the question is about. | q2_miami_vs_houston | q2_miami_vs_houston | Q2 |
-| get_hub_risk | Full weather-exposure breakdown for one hub: the hub (county, location), each hazard group's score, the NRI inputs behind it (national percentile, method), composite, dominant hazard and completeness. Use to explain why a hub's risk is high or low. `hub_id` accepts a hub id or exact city name. | q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise | q2_miami_vs_houston, q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise | Q2, Q4 |
+| get_hub_risk | Full weather-exposure breakdown for one hub: the hub (county, location), each hazard group's score, the NRI inputs behind it (national percentile, method), composite, dominant hazard and completeness. Use to explain why a hub's risk is high or low. `hub_id` accepts a hub id or exact city name. | q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise | q4_dallas_why, followup_chicago_after_q1, unknown_hub_boise | Q4 |
 | get_weather_stat | Share of days in a calendar year at a hub's location that were snow days or freezing days, from daily Open-Meteo archive data. Returns value (%), numerator, denominator, missing days, the definition used and whether the year is partial. Use for questions like 'what percentage of days had snowfall'. | q3_denver_snow_days, followup_freezing_after_q3 | q3_denver_snow_days, followup_freezing_after_q3 | Q3 |
 
 “Used in eval cases” lists the tools called in the last turn of each case, taken from the trace in the latest results file. The live Q4 run failed before returning, so it recorded no trace.
@@ -1063,11 +1065,13 @@ weather-risk-agent/
 │   │   ├── live_20261218_190756.json
 │   │   ├── live_20261218_191620.json
 │   │   ├── live_20261218_191707.json
+│   │   ├── live_20261218_192606.json
 │   │   ├── mock_20261218_163310.json  (gitignored)
 │   │   ├── mock_20261218_185426.json  (gitignored)
 │   │   ├── mock_20261218_190652.json  (gitignored)
 │   │   ├── mock_20261218_191327.json  (gitignored)
-│   │   └── mock_20261218_191529.json  (gitignored)
+│   │   ├── mock_20261218_191529.json  (gitignored)
+│   │   └── mock_20261218_192510.json  (gitignored)
 │   ├── cases.yaml
 │   └── run_evals.py
 ├── scripts/
@@ -1095,7 +1099,8 @@ weather-risk-agent/
 ├── CLAUDE.md
 ├── DECISIONS.md
 ├── PLAN.md
-└── README.md
+├── README.md
+└── run.ps1
 ```
 
 ### Gaps (priority order)
@@ -1104,18 +1109,16 @@ Effort figures are estimates by the reviewer, not measured. The assignment text 
 
 | # | gap | detail | estimated effort |
 |---|---|---|---|
-| 1 | Open live failures | followup_chicago_after_q1: ungrounded: ['72.2'] (calls: rank_hubs, get_hub_risk, get_hub_risk). Latest live run also shows repeated identical tool calls in passing cases (see the trace in the results file). | 1–2 h (diagnose the re-call loop, then fix with your approval) |
-| 2 | PLAN step 8: frontend | App.tsx is the unmodified template: generic title, a “Tel Aviv branches” hint, shows only `reply` (no hubs, assumptions or caveats from `structured`), no example questions. Not run in this review. | 1–1.5 h |
-| 3 | run.ps1 missing | CLAUDE.md lists `./run.ps1` (server + client) as the main command; the file does not exist. | 15 min |
-| 4 | PLAN step 9: README | README.md is 654 B with notes only: no setup (uv, npm, .env, ingest, prefetch), run, eval commands, KPI summary, assumptions or Next steps (PLAN.md lists Next steps for the README). Sections the assignment requires: unverified. | 45 min |
-| 5 | PLAN step 9: docs/ARCHITECTURE.md | Missing (docs/ is empty apart from this review). Diagrams from section 5 can seed it. | 30–45 min |
-| 6 | PLAN step 9: session export | session/ is empty (0 files). PLAN.md: Claude Code transcripts + claude.ai planning chat export. Needs a check for secrets/PII (contact email) before committing. | 20–30 min |
-| 7 | Assignment deliverables | See “Assignment checklist” below: 9 of 16 items not done. | see checklist |
-| 8 | Eval robustness (minor) | Single live run; no partial/missing-data eval case (covered by pytest only); mock results file predates commit 71d168b by about 2 minutes (code unchanged except DECISIONS.md, per the commit). | 15 min to rerun mock + live |
-| 9 | Bonus: NWS alerts ingest | Not started (no ingest/nws.py; nws_alerts 0 rows). PLAN: “If time”. | 1.5–2 h |
-| 10 | Bonus: score-change alert + scheduled refresh | Not started (hub_scores 0 rows, refresh_runs 3 rows = manual ingest CLI runs, no scheduler). | 1.5–2 h |
-| 11 | Bonus: deploy | Not started; Open-Meteo non-commercial licence noted in README. | 1–2 h |
-| 12 | Bonus: voice | Not started; PLAN.md lists Voice under Out of scope. | — (out of scope) |
+| 1 | Open live failures | none in the latest live run. Repeated identical tool calls in the latest live run (caught by the loop guard): 1. | — |
+| 2 | PLAN step 9: README | README.md is 1255 B with notes only: no setup (uv, npm, .env, ingest, prefetch), run, eval commands, KPI summary, assumptions or Next steps (PLAN.md lists Next steps for the README). Sections the assignment requires: unverified. | 45 min |
+| 3 | PLAN step 9: docs/ARCHITECTURE.md | Missing (docs/ is empty apart from this review). Diagrams from section 5 can seed it. | 30–45 min |
+| 4 | PLAN step 9: session export | session/ is empty (0 files). PLAN.md: Claude Code transcripts + claude.ai planning chat export. Needs a check for secrets/PII (contact email) before committing. | 20–30 min |
+| 5 | Assignment deliverables | See “Assignment checklist” below: 7 of 16 items not done. | see checklist |
+| 6 | Eval robustness (minor) | Single live run; no partial/missing-data eval case (covered by pytest only); mock results file predates commit 71d168b by about 2 minutes (code unchanged except DECISIONS.md, per the commit). | 15 min to rerun mock + live |
+| 7 | Bonus: NWS alerts ingest | Not started (no ingest/nws.py; nws_alerts 0 rows). PLAN: “If time”. | 1.5–2 h |
+| 8 | Bonus: score-change alert + scheduled refresh | Not started (hub_scores 0 rows, refresh_runs 3 rows = manual ingest CLI runs, no scheduler). | 1.5–2 h |
+| 9 | Bonus: deploy | Not started; Open-Meteo non-commercial licence noted in README. | 1–2 h |
+| 10 | Bonus: voice | Not started; PLAN.md lists Voice under Out of scope. | — (out of scope) |
 
 ### Assignment checklist (docs/ASSIGNMENT.md)
 
@@ -1126,14 +1129,14 @@ Each item is a line of docs/ASSIGNMENT.md (the generator checks the text is stil
 | Use public APIs to gather weather and hazard data | done | FEMA NRI (nri_county 22624 rows) + Open-Meteo archive (daily_weather 4380 rows); NWS not ingested |
 | Rank or compare hubs based on your defined logic or KPI | done | rank_hubs / compare_hubs over the PLAN.md KPI (national NRI percentiles) |
 | Explain its reasoning clearly | done | get_hub_risk + AgentAnswer assumptions/caveats; latest live q4_dallas_why: True |
-| Support conversational follow-up questions | partial | stateless: client sends history; live follow-up cases: followup_chicago_after_q1=False, followup_freezing_after_q3=True |
-| Include some deterministic scoring or ranking logic | done | scoring.py (pure functions) + tests; pytest: 80 passed in 3.97s |
-| Include a chat interface to talk with the agent | partial | client/src/App.tsx is the unmodified template (shows reply only) |
+| Support conversational follow-up questions | done | stateless: client sends history; live follow-up cases: followup_chicago_after_q1=True, followup_freezing_after_q3=True |
+| Include some deterministic scoring or ranking logic | done | scoring.py (pure functions) + tests; pytest: 82 passed in 3.16s |
+| Include a chat interface to talk with the agent | done | App.tsx adapted |
 | (voice is a bonus) | not started | out of scope in PLAN.md |
 | Bonus: a scheduled or webhook-triggered alert when a hub's risk score changes | not started | hub_scores 0 rows; no scheduler |
 | Expose the agent through an API that the chat interface uses | done | POST /api/chat probed: 200, 400, 400, 502, 500 |
 | Enforce a structured output format (JSON schema) between the LLM and your code | done | output_config.format = AgentAnswer schema + Pydantic re-validation |
-| Include a small evaluation set and a way to run it | done | evals/cases.yaml + evals/run_evals.py --mode mock\|live; mock: 8/8 cases passed, 30/30 checks passed; live: 7/8 cases passed, 29/30 checks passed |
+| Include a small evaluation set and a way to run it | done | evals/cases.yaml + evals/run_evals.py --mode mock\|live; mock: 8/8 cases passed, 30/30 checks passed; live: 8/8 cases passed, 30/30 checks passed |
 | Clearly communicate assumptions, uncertainty and scoping | partial | AgentAnswer assumptions/caveats, PLAN.md Assumptions/Out of scope; README does not state them yet |
 | Source code, with instructions to run it | partial | README has no run instructions |
 | Deploying it to a URL is preferred, but not mandatory | not started | no deploy config |

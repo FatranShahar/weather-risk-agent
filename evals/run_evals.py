@@ -18,7 +18,7 @@ import yaml
 
 from app import config
 from app.chat.client import ChatClient, UpstreamError
-from app.models import AgentResult, ChatMessage
+from app.models import AgentResult, ChatMessage, ToolCall
 
 EVALS_DIR = Path(__file__).resolve().parent
 DECIMAL = re.compile(r"(?<![\w.])\d+\.\d+(?![\d.])")
@@ -64,13 +64,14 @@ def group_score(risk: dict[str, Any], group: str) -> float | None:
     return next((h["score"] for h in risk["hazards"] if h["group"] == group), None)
 
 
-def tool_numbers(result: AgentResult) -> list[float]:
-    return [abs(float(n)) for call in result.trace for n in NUMBER.findall(call.output)]
+def tool_numbers(trace: list[ToolCall]) -> list[float]:
+    return [abs(float(n)) for call in trace for n in NUMBER.findall(call.output)]
 
 
 # --- checks: each returns (passed, detail) ---
 
-def check(name: str, spec: Any, result: AgentResult) -> tuple[bool, str]:
+def check(name: str, spec: Any, result: AgentResult, case_trace: list[ToolCall]) -> tuple[bool, str]:
+    """`result` is the last turn; `case_trace` holds the tool calls of every turn in the case."""
     a = result.answer
     text = a.answer
     if name == "question_type":
@@ -87,7 +88,9 @@ def check(name: str, spec: Any, result: AgentResult) -> tuple[bool, str]:
         found = [float(n) for n in DECIMAL.findall(text)]
         return any(abs(n - float(spec)) < 1e-9 for n in found), f"expected {spec}; decimals in answer: {found}"
     if name == "grounded":
-        tool_nums = tool_numbers(result)
+        # every turn of the case: a follow-up may quote a number an earlier turn's tool returned (it reaches
+        # the model through the history text); the stateless server can't check that at runtime, the eval can.
+        tool_nums = tool_numbers(case_trace)
         ungrounded = []
         for token in DECIMAL.findall(text):
             places, value = len(token.split(".")[1]), float(token)
@@ -119,14 +122,16 @@ def run_case(client: ChatClient, case: dict[str, Any]) -> dict[str, Any]:
     started = time.perf_counter()
     history: list[ChatMessage] = []
     turns_out = []
+    case_trace: list[ToolCall] = []
     try:
         for turn in case["turns"]:
             history.append(ChatMessage(role="user", content=turn))
             result = client.answer(history)
             history.append(ChatMessage(role="assistant", content=result.answer.answer))
+            case_trace += result.trace
             turns_out.append({"user": turn, "answer": result.answer.model_dump(),
                               "trace": [c.model_dump() for c in result.trace]})
-        checks = [{"check": name, **dict(zip(("passed", "detail"), check(name, spec, result), strict=True))}
+        checks = [{"check": name, **dict(zip(("passed", "detail"), check(name, spec, result, case_trace), strict=True))}
                   for name, spec in case["expect"].items()]
     except UpstreamError as e:
         checks = [{"check": "run", "passed": False, "detail": f"UpstreamError: {e}"}]

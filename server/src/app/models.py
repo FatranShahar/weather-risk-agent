@@ -140,6 +140,16 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
 
 
+Mode = Literal["real", "mock"]
+
+
+class HealthResponse(BaseModel):
+    mode: Mode = Field(description="real = Anthropic API, mock = deterministic rule-based client")
+    model: str | None = Field(description="Claude model id in real mode; null in mock mode")
+    nri_version: str
+    hubs: int
+
+
 class ChatResponse(BaseModel):
     reply: str
     structured: AgentAnswer

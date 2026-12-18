@@ -1,12 +1,14 @@
 # Agent eval cases. Each case runs its `turns` as one conversation (stateless: prior replies are sent back as
-# assistant turns). Checks in `expect` apply to the LAST turn's answer and tool trace; only declared checks run.
+# assistant turns). Checks in `expect` apply to the LAST turn's answer and tool trace (grounding: all turns' traces);
+# only declared checks run.
 #
 #   question_type: str            answer.question_type equals
 #   tools: [str]                  subset of tools_used
 #   first_hub: str                hubs_referenced[0] equals
 #   hubs: [str]                   set(hubs_referenced) equals (use [] for "no hub referenced")
 #   value: float                  the number appears in the answer text
-#   grounded: true                every decimal number in the answer appears in the tool results (same rounding)
+#   grounded: true                every decimal number in the answer appears in the tool results of ANY turn of the case
+#                                 (same rounding); other checks use the last turn
 #   must_not_contain: [str]       case-insensitive substrings absent from the answer
 #   no_scores: true               the answer contains no decimal numbers
 #   tool_score_order: {group, higher, lower}   in the tool output, higher's group score > lower's

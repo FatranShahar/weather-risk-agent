@@ -127,7 +127,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 5. Open-Meteo ingest + `get_weather_stat` → Q3.
 6. ~~Q2, Q4, follow-ups (conversation history per session).~~ Folded into steps 4, 5 and 7 (tools + loop in 4, follow-ups verified live in 4 and 5, Q2/Q4 live end-to-end in the step 7 eval run).
 7. Evals runner.
-8. Frontend wired to `/chat`.
+8. Frontend wired to `/chat`: example questions (Q1–Q4), New chat, full history per request, structured details per answer (question type, hubs, tools, assumptions, caveats); `GET /api/health` so the header shows real/mock + model; `run.ps1`.
 9. README + ARCHITECTURE.md + session export.
 10. If time: NWS alerts + scheduled refresh + score-change alert → deploy.
 
