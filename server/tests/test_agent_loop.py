@@ -105,12 +105,39 @@ def test_refusal_gives_502(db_path: Path) -> None:
 
 
 @pytest.mark.parametrize("today, year", [("2026-12-18", "2025"), ("2027-01-02", "2026")])
-def test_system_prompt_injects_dates(today: str, year: str) -> None:
+def test_system_prompt_injects_dates(today: str, year: str, conn: Any) -> None:
     from datetime import date
 
     from app.chat.claude_client import system_prompt
-    p = system_prompt(date.fromisoformat(today))
+    p = system_prompt(date.fromisoformat(today), conn)
     assert f"Today is {today}" in p and f"calendar year, {year}" in p and "{" not in p.split("## Final")[0]
+
+
+def test_system_prompt_lists_hubs_from_db(conn: Any) -> None:
+    from datetime import date
+
+    from app.chat.claude_client import system_prompt
+    p = system_prompt(date(2026, 12, 18), conn)
+    n_hubs = conn.execute("SELECT COUNT(*) FROM hubs").fetchone()[0]
+    assert "- DEN: Denver, CO (West)" in p and "- DAL: Dallas, TX (South)" in p
+    assert sum(line.startswith("- ") and ": " in line and line.endswith(")") for line in p.splitlines()) >= n_hubs
+
+
+def test_repeat_forces_final_answer_with_tool_choice_none(db_path: Path) -> None:
+    args = {"hub_id": "DAL"}
+    fake, answer = run(db_path, [tool_use("get_hub_risk", args, "tu_1"), tool_use("get_hub_risk", args, "tu_2"),
+                                 text(VALID)])
+    assert isinstance(answer, AgentAnswer)
+    assert ["tool_choice" in r for r in fake.requests] == [False, False, True]
+    forced = fake.requests[2]
+    assert forced["tool_choice"] == {"type": "none"}
+    assert forced["output_config"] == OUTPUT_FORMAT and forced["tools"]  # schema stays on; tools stay for the history
+
+
+def test_no_forcing_without_a_repeat(db_path: Path) -> None:
+    fake, answer = run(db_path, [tool_use("get_hub_risk", {"hub_id": "DAL"}, "tu_1"),
+                                 tool_use("get_hub_risk", {"hub_id": "MIA"}, "tu_2"), text(VALID)])
+    assert isinstance(answer, AgentAnswer) and not any("tool_choice" in r for r in fake.requests)
 
 
 def test_trace_records_calls_and_outputs(db_path: Path) -> None:

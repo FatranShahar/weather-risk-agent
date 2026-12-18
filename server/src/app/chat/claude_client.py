@@ -17,7 +17,7 @@ import anthropic
 from pydantic import ValidationError
 
 from app.chat.client import UpstreamError
-from app.db import connect
+from app.db import connect, fetch_hubs
 from app.models import AgentAnswer, AgentResult, ChatMessage, ToolCall
 from app.tools import registry
 
@@ -28,8 +28,11 @@ REPEAT_NOTE = "Already called with these arguments; result unchanged. Use it to 
 OUTPUT_FORMAT = {"format": {"type": "json_schema", "schema": AgentAnswer.model_json_schema()}}
 
 
-def system_prompt(today: date) -> str:
-    return SYSTEM_PROMPT.replace("{today}", today.isoformat()).replace("{last_year}", str(today.year - 1))
+def system_prompt(today: date, conn: sqlite3.Connection) -> str:
+    """Fills {today}, {last_year} and {hubs} (generated from the hubs table, so the list never drifts from the data)."""
+    hubs = "\n".join(f"- {h['hub_id']}: {h['city']}, {h['state']} ({h['region']})" for h in fetch_hubs(conn))
+    return (SYSTEM_PROMPT.replace("{today}", today.isoformat()).replace("{last_year}", str(today.year - 1))
+            .replace("{hubs}", hubs))
 
 
 class ClaudeClient:
@@ -54,16 +57,21 @@ class ClaudeClient:
             raise
 
     def _rounds(self, conn: sqlite3.Connection, convo: list[dict[str, Any]], trace: list[ToolCall]) -> AgentResult:
-        system, tools = system_prompt(date.today()), registry.definitions()
+        system, tools = system_prompt(date.today(), conn), registry.definitions()
+        force_answer = False  # set once the loop guard catches a repeat: later requests allow no tool calls
         tool_rounds, retried = 0, False
         while True:
-            response = self._create(system, tools, convo)
+            response = self._create(system, tools, convo, force_answer)
             convo.append({"role": "assistant", "content": response.content})  # echoed back unchanged
             if response.stop_reason == "tool_use":
                 tool_rounds += 1
                 if tool_rounds > self.max_tool_rounds:
                     raise UpstreamError(f"Agent exceeded {self.max_tool_rounds} tool rounds without answering.")
+                before = len(trace)
                 convo.append({"role": "user", "content": _run_tools(response.content, conn, trace, tool_rounds)})
+                if not force_answer and any(c.repeat for c in trace[before:]):
+                    force_answer = True
+                    log.warning("repeated tool call; next request uses tool_choice none to force the final answer")
                 continue
             if response.stop_reason == "refusal":
                 raise UpstreamError("The model declined to answer this request.")
@@ -81,11 +89,14 @@ class ClaudeClient:
             tools_used = list(dict.fromkeys(c.name for c in trace))
             return AgentResult(answer=answer.model_copy(update={"tools_used": tools_used}), trace=trace)
 
-    def _create(self, system: str, tools: list[dict[str, Any]], convo: list[dict[str, Any]]) -> Any:
+    def _create(self, system: str, tools: list[dict[str, Any]], convo: list[dict[str, Any]], force_answer: bool) -> Any:
+        # tools stay in the request (the history holds tool_use blocks); tool_choice none forbids new calls.
+        # Live-checked: claude-sonnet-5-5 accepts tool_choice none with output_config.format (it rejects any/tool).
+        extra: dict[str, Any] = {"tool_choice": {"type": "none"}} if force_answer else {}
         try:
             return self.client.messages.create(
                 model=self.model, max_tokens=self.max_tokens, system=system, tools=tools,
-                output_config=OUTPUT_FORMAT, messages=convo,
+                output_config=OUTPUT_FORMAT, messages=convo, **extra,
             )
         except anthropic.APIStatusError as e:
             raise UpstreamError(f"Anthropic API error {e.status_code}: {e.message}") from e
