@@ -252,6 +252,19 @@ def ev_summary(mode: str) -> str:
 
 
 status_rows = []
+README_REQUIRED = ["Problem", "Assumptions", "Architecture", "KPI", "Out of scope", "Limitations", "Next steps",
+                   "How to run", "Evals", "How I used AI"]
+readme_heads = re.findall(r"^## (.+)$", (ROOT / "README.md").read_text(encoding="utf-8"), re.M)
+readme_missing = [r for r in README_REQUIRED if not any(h.startswith(r) for h in readme_heads)]
+arch_exists = (ROOT / "docs" / "ARCHITECTURE.md").exists()
+cc_dir, plan_dir = ROOT / "session" / "claude-code", ROOT / "session" / "planning-chat"
+session_cc = sorted(cc_dir.glob("*.jsonl")) if cc_dir.exists() else []
+planning_chat = [f for f in plan_dir.rglob("*") if f.is_file()] if plan_dir.exists() else []
+step9_missing = ([f"README sections missing: {', '.join(readme_missing)}"] if readme_missing else []) \
+    + ([] if arch_exists else ["docs/ARCHITECTURE.md missing"]) \
+    + ([] if session_cc else ["no Claude Code transcripts in session/claude-code"]) \
+    + ([] if planning_chat else ["session/planning-chat/ empty (claude.ai planning chat, added by the user)"])
+
 step_status = {
     "0": ("done", commit_of.get("step 0"), "smoke test passing (commit message); script re-run " + UNV + " in this review"),
     "1": ("done", commit_of.get("step 1"), tests_at(commit_of["step 1"]) + f" at commit; nri_county rows now: {counts.get('nri_county')}"),
@@ -266,7 +279,10 @@ step_status = {
           ("done", commit_of.get("step 8", "pending (this commit)"),
            "App.tsx: title, 4 example questions, New chat, structured details (type, hubs, tools, assumptions, caveats), "
            "header mode from GET /api/health; `npm run build` not run by the generator; visual check: " + UNV)),
-    "9": ("not started", "—", f"docs/ARCHITECTURE.md exists: {(ROOT / 'docs/ARCHITECTURE.md').exists()}; session/ files: {len(list((ROOT / 'session').iterdir()))}; README.md {(ROOT / 'README.md').stat().st_size} B (notes only)"),
+    "9": ("done" if not step9_missing else ("partial" if len(step9_missing) < 4 else "not started"),
+          commit_of.get("step 9", "pending (this commit)") if len(step9_missing) < 4 else "—",
+          "; ".join(step9_missing) or f"README sections: {len(README_REQUIRED)}/{len(README_REQUIRED)}; ARCHITECTURE.md; "
+          f"{len(session_cc)} transcript(s) + planning chat in session/"),
     "10": ("not started", "—", f"server/src/app/ingest/nws.py exists: {nws_module}; nws_alerts rows: {counts.get('nws_alerts')}; refresh_runs rows: {counts.get('refresh_runs')}"),
 }
 for line in plan_steps:
@@ -385,54 +401,17 @@ CODE("json", json.dumps(AgentAnswer.model_json_schema(), indent=2))
 
 # ---- 5
 H(2, "5. Flow and gaps")
+# diagrams have one source: docs/ARCHITECTURE.md (first block = architecture, second = one request)
+arch_doc = ROOT / "docs" / "ARCHITECTURE.md"
+arch_blocks = re.findall(r"```mermaid\n(.*?)```", arch_doc.read_text(encoding="utf-8"), re.S) if arch_doc.exists() else []
 H(3, "Architecture")
-MER("""flowchart LR
-    UI["React client (Vite :5173)<br/>src/api.ts"] -->|"POST /api/chat<br/>(proxy /api → :5080)"| API["FastAPI app/main.py<br/>error handlers 400/502/500"]
-    API --> SVC["ChatService<br/>chat/service.py"]
-    SVC --> SW{"ANTHROPIC_API_KEY set?<br/>(main.default_client)"}
-    SW -->|yes| CC["ClaudeClient<br/>chat/claude_client.py"]
-    SW -->|no| MC["MockClient<br/>chat/mock_client.py"]
-    CC <-->|"messages.create<br/>tools + output_config.format"| ANT[("Anthropic API<br/>claude-sonnet-5-5")]
-    CC --> REG["tools/registry.py<br/>validate input, errors → is_error"]
-    MC --> REG
-    REG --> TOOLS["list_hubs · rank_hubs · compare_hubs<br/>get_hub_risk · get_weather_stat"]
-    TOOLS --> SC["scoring.py<br/>(pure functions)"]
-    TOOLS --> DB[("SQLite data/app.db")]
-    TOOLS -.->|"cache miss only"| OM["Open-Meteo archive<br/>ingest/open_meteo.py"]
-    ING["ingest CLI<br/>python -m app.ingest nri | open_meteo"] --> DB
-    NRI["data/nri_counties_subset.csv<br/>+ hubs.json"] --> ING
-    OM --> DB
-    EV["evals/run_evals.py<br/>--mode mock|live"] --> CC
-    EV --> MC""")
-H(3, "Sequence: one request (Q4, real client)")
-MER(f"""sequenceDiagram
-    autonumber
-    participant U as React client
-    participant F as FastAPI /api/chat
-    participant S as ChatService
-    participant C as ClaudeClient
-    participant A as Anthropic API
-    participant R as tools/registry
-    participant D as SQLite + scoring
-    U->>F: POST {{"messages":[{{"role":"user","content":"Why is the Dallas hub's ... high?"}}]}}
-    F->>S: ChatRequest (Pydantic-validated, else 400)
-    S->>C: answer(messages)
-    loop until stop_reason != tool_use (max {config.CLAUDE_MAX_TOOL_ROUNDS} tool rounds)
-        C->>A: messages.create(system, tools=registry.definitions(), output_config.format=AgentAnswer schema, messages)
-        A-->>C: stop_reason=tool_use, e.g. get_hub_risk(hub_id="DAL")
-        C->>R: call(name, input) per tool_use block
-        R->>D: validate input, risk(conn, hub)
-        D-->>R: HubRisk JSON (or ToolErrorBody, is_error=true)
-        R-->>C: (json, is_error), appended to trace
-        C->>C: echo assistant content, then one user message with all tool_results
-    end
-    Note over C,A: round {config.CLAUDE_MAX_TOOL_ROUNDS}+1 with tool_use → UpstreamError (this is the live Q4 failure)
-    A-->>C: stop_reason=end_turn, text = AgentAnswer JSON
-    C->>C: AgentAnswer.model_validate_json (invalid → 1 corrective retry → else UpstreamError)
-    Note over C: refusal → UpstreamError, tools_used overwritten from trace
-    C-->>S: AgentResult(answer, trace)
-    S-->>F: ChatResponse(reply=answer.answer, structured=answer)
-    F-->>U: 200 JSON (UpstreamError → 502, other exception → 500)""")
+if len(arch_blocks) >= 2:
+    P("From docs/ARCHITECTURE.md.")
+    MER(arch_blocks[0].strip())
+    H(3, "Sequence: one request (Q4, real client)")
+    MER(arch_blocks[1].strip())
+else:
+    P("docs/ARCHITECTURE.md missing or without diagrams: " + UNV + ".")
 H(3, "Repo tree (depth 3; .venv, node_modules, .git, __pycache__ skipped)")
 CODE("text", repo_tree)
 
@@ -442,6 +421,7 @@ P("Effort figures are estimates by the reviewer, not measured. The assignment te
 assignment_path = ROOT / "docs" / "ASSIGNMENT.md"
 assignment = assignment_path.read_text(encoding="utf-8") if assignment_path.exists() else ""
 app_tsx = (ROOT / "client/src/App.tsx").read_text(encoding="utf-8")
+arch_text = (ROOT / "docs/ARCHITECTURE.md").read_text(encoding="utf-8") if arch_exists else ""
 template_ui = "Tel Aviv" in app_tsx
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 claude_src = (ROOT / "server/src/app/chat/claude_client.py").read_text(encoding="utf-8")
@@ -467,15 +447,20 @@ CHECKS = [  # (text that must appear in ASSIGNMENT.md, status, evidence)
      "done" if "output_config=OUTPUT_FORMAT" in claude_src else UNV, "output_config.format = AgentAnswer schema + Pydantic re-validation"),
     ("Include a small evaluation set and a way to run it", "done", "evals/cases.yaml + evals/run_evals.py --mode mock|live; "
      + "; ".join(e[1]["summary"] for e in evals.values() if e)),
-    ("Clearly communicate assumptions, uncertainty and scoping", "partial",
-     "AgentAnswer assumptions/caveats, PLAN.md Assumptions/Out of scope; README does not state them yet"),
-    ("Source code, with instructions to run it", "partial" if "uv run" not in readme else "done",
-     "README has no run instructions" if "uv run" not in readme else "README has run commands"),
+    ("Clearly communicate assumptions, uncertainty and scoping",
+     "done" if not {"Assumptions", "Out of scope", "Limitations"} & set(readme_missing) else "partial",
+     "AgentAnswer assumptions/caveats per answer; README sections Assumptions, Out of scope, Limitations: "
+     + ("present" if not {"Assumptions", "Out of scope", "Limitations"} & set(readme_missing) else "missing")),
+    ("Source code, with instructions to run it", "done" if "How to run" not in readme_missing and (ROOT / "run.ps1").exists() else "partial",
+     f"README “How to run”: {'present' if 'How to run' not in readme_missing else 'missing'}; run.ps1: {(ROOT / 'run.ps1').exists()}"),
     ("Deploying it to a URL is preferred, but not mandatory", "not started", "no deploy config"),
-    ("Short design/architecture document", "done" if (ROOT / "docs/ARCHITECTURE.md").exists() else "not started",
-     f"docs/ARCHITECTURE.md exists: {(ROOT / 'docs/ARCHITECTURE.md').exists()} (must cover architecture, repo structure, data storage choice)"),
-    ("The full session with the AI agent you worked with", "done" if session_files else "not started",
-     f"session/ files: {session_files} (mandatory)"),
+    ("Short design/architecture document", "done" if arch_exists else "not started",
+     "docs/ARCHITECTURE.md: " + (", ".join(f"{k}: {'yes' if k.lower() in arch_text.lower() else 'NO'}"
+                                          for k in ("System architecture", "Repository structure", "Data storage choice"))
+                                if arch_exists else "missing")),
+    ("The full session with the AI agent you worked with",
+     "done" if session_cc and planning_chat else ("partial" if session_cc or planning_chat else "not started"),
+     f"session/claude-code: {len(session_cc)} transcript(s); session/planning-chat: {len(planning_chat)} file(s) (mandatory)"),
 ]
 assignment_rows = [[text, st if text in assignment else "item not found in ASSIGNMENT.md", ev]
                    for text, st, ev in CHECKS] if assignment else []
@@ -494,19 +479,24 @@ gaps = [
      "1–1.5 h"] if template_ui else None),
     (["3", "run.ps1 missing", "CLAUDE.md lists `./run.ps1` (server + client) as the main command; the file does not exist.",
      "15 min"] if not (ROOT / "run.ps1").exists() else None),
-    ["4", "PLAN step 9: README", f"README.md is {(ROOT / 'README.md').stat().st_size} B with notes only: no setup "
-     "(uv, npm, .env, ingest, prefetch), run, eval commands, KPI summary, assumptions or Next steps (PLAN.md lists Next steps "
-     "for the README). Sections the assignment requires: unverified.", "45 min"],
-    ["5", "PLAN step 9: docs/ARCHITECTURE.md", "Missing (docs/ is empty apart from this review). Diagrams from section 5 can seed it.",
-     "30–45 min"],
-    ["6", "PLAN step 9: session export", f"session/ is empty ({len(list((ROOT / 'session').iterdir()))} files). PLAN.md: Claude Code "
-     "transcripts + claude.ai planning chat export. Needs a check for secrets/PII (contact email) before committing.", "20–30 min"],
+    (["4", "PLAN step 9: README", f"README.md lacks sections: {', '.join(readme_missing)}.", "15–45 min"]
+     if readme_missing else None),
+    (["5", "PLAN step 9: docs/ARCHITECTURE.md", "Missing.", "30–45 min"] if not arch_exists else None),
+    (["6", "PLAN step 9: session export", "No Claude Code transcripts in session/claude-code "
+      "(run scripts/export_session.py).", "10 min"] if not session_cc else None),
+    (["6b", "Session: planning chat", "session/planning-chat/ is empty: the claude.ai planning chat export "
+      "(added by the user). The assignment calls the full session mandatory.", "10 min (user)"] if not planning_chat else None),
+    (["6c", "Session export is a snapshot", "Re-run scripts/export_session.py right before submission; this session keeps "
+      "growing after each export.", "2 min"] if session_cc else None),
     ["7", "Assignment deliverables", "See “Assignment checklist” below: "
      + (f"{sum(r[1] != 'done' for r in assignment_rows)} of {len(assignment_rows)} items not done."
         if assignment_rows else "docs/ASSIGNMENT.md not found: unverified."), "see checklist"],
-    ["8", "Eval robustness (minor)", "Single live run; no partial/missing-data eval case (covered by pytest only); "
-     "mock results file predates commit 71d168b by about 2 minutes (code unchanged except DECISIONS.md, per the commit).",
-     "15 min to rerun mock + live"],
+    ["8", "Eval robustness (minor)", "Live runs in evals/results: "
+     + ", ".join(f"{json.loads(f.read_text(encoding='utf-8'))['summary'].split(': ', 1)[1].split(' cases')[0]}"
+                 for f in sorted((ROOT / "evals" / "results").glob("live_*.json")))
+     + " (cases passed, oldest first). Live behaviour varies run to run; no partial/missing-data eval case "
+       "(covered by pytest only).", "15 min per extra live run"],
+
     ["9", "Bonus: NWS alerts ingest", f"Not started (no ingest/nws.py; nws_alerts {counts.get('nws_alerts')} rows). PLAN: “If time”.",
      "1.5–2 h"],
     ["10", "Bonus: score-change alert + scheduled refresh", f"Not started (hub_scores {counts.get('hub_scores')} rows, "

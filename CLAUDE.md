@@ -87,11 +87,12 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 ```powershell
 ./run.ps1                                            # server + client
 cd server; uv run uvicorn app.main:app --reload --port 5080
-cd server; uv run python -m app.ingest all           # nri | open_meteo | nws | all
+cd server; uv run python -m app.ingest nri           # then: open_meteo --year 2025
 cd server; uv run pytest
 uv run --project server python evals/run_evals.py    # from repo root
 uv run --project server python scripts/smoke_test.py
 uv run --project server python scripts/gen_status.py  # writes docs/status.md + docs/status.html
+uv run --project server python scripts/export_session.py  # session/claude-code/ (redacted)
 npm run dev --prefix client
 npm run build --prefix client
 ```
