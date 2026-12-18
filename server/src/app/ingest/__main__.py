@@ -1,6 +1,7 @@
-"""Ingest CLI: uv run python -m app.ingest nri | open_meteo [--year 2025]"""
+"""Ingest CLI: uv run python -m app.ingest nri | open_meteo [--year 2025] | refresh"""
 
 import argparse
+import json
 from datetime import date
 
 from app import config
@@ -36,13 +37,27 @@ def run_open_meteo(year: int) -> None:
     print(f"open_meteo {year}: fetched {fetched} of {len(hubs)} hubs (rest cached); daily_weather rows for {year}: {rows}")
 
 
+def run_refresh_cli() -> None:
+    from app.refresh import run_refresh
+
+    conn = connect(config.DB_PATH)
+    try:
+        result = run_refresh(conn)
+    finally:
+        conn.close()
+    print(json.dumps(result, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.ingest")
-    parser.add_argument("source", choices=["nri", "open_meteo"])
+    parser.add_argument("source", choices=["nri", "open_meteo", "refresh"],
+                        help="refresh = NWS active alerts + score snapshot + band-change alerts (as the scheduler does)")
     parser.add_argument("--year", type=int, default=date.today().year - 1, help="open_meteo: past year to prefetch")
     args = parser.parse_args()
     if args.source == "nri":
         run_nri()
+    elif args.source == "refresh":
+        run_refresh_cli()
     else:
         run_open_meteo(args.year)
 

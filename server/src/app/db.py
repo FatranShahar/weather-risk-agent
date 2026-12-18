@@ -37,24 +37,39 @@ CREATE TABLE IF NOT EXISTS daily_weather (   -- Open-Meteo archive cache; NULL =
     fetched_at  TEXT NOT NULL,
     PRIMARY KEY (hub_id, date)
 );
-CREATE TABLE IF NOT EXISTS nws_alerts (
-    id          TEXT PRIMARY KEY,
-    county_fips TEXT,
-    event       TEXT,
-    severity    TEXT,
+CREATE TABLE IF NOT EXISTS nws_alerts (   -- the active set at the last refresh (replaced each run)
+    id          TEXT NOT NULL,              -- NWS alert id
+    county_fips TEXT NOT NULL CHECK (length(county_fips) = 5),  -- from geocode.SAME minus its first digit
+    event       TEXT NOT NULL,
+    severity    TEXT NOT NULL,              -- Extreme | Severe | Moderate | Minor | Unknown
     onset       TEXT,
     expires     TEXT,
     fetched_at  TEXT NOT NULL,
-    raw_json    TEXT NOT NULL
+    raw_json    TEXT NOT NULL,              -- trimmed properties (headline, status, urgency, ...)
+    PRIMARY KEY (id, county_fips)
 );
-CREATE TABLE IF NOT EXISTS hub_scores (
-    hub_id          TEXT NOT NULL,
-    computed_at     TEXT NOT NULL,
-    composite       REAL,
-    dominant_hazard TEXT,
-    completeness    REAL NOT NULL,
-    components_json TEXT NOT NULL,
+CREATE INDEX IF NOT EXISTS nws_alerts_county ON nws_alerts (county_fips);
+CREATE TABLE IF NOT EXISTS hub_scores (      -- one snapshot per hub per refresh
+    hub_id             TEXT NOT NULL,
+    computed_at        TEXT NOT NULL,
+    baseline_composite REAL,
+    current_composite  REAL,
+    current_band       TEXT,
+    dominant_hazard    TEXT,
+    completeness       REAL NOT NULL,
+    components_json    TEXT NOT NULL,       -- baseline and current group scores + active alerts
     PRIMARY KEY (hub_id, computed_at)
+);
+CREATE TABLE IF NOT EXISTS alerts (          -- a hub's current band changed between two refreshes
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    hub_id             TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    old_band           TEXT,
+    new_band           TEXT,
+    baseline_composite REAL,
+    current_composite  REAL,
+    reason_json        TEXT NOT NULL,       -- active alerts behind the change
+    webhook_status     TEXT NOT NULL        -- not_configured | sent <code> | failed: <error>
 );
 CREATE TABLE IF NOT EXISTS refresh_runs (
     source      TEXT NOT NULL,
@@ -70,6 +85,7 @@ def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")  # readers (chat) don't block the refresh writer
     conn.executescript(SCHEMA)
     return conn
 

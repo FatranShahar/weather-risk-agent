@@ -110,3 +110,22 @@ def test_health_shows_model_in_real_mode(db_path: Path) -> None:
 
     body = TestClient(create_app(Never(), "real", db_path)).get("/api/health").json()  # type: ignore[arg-type]
     assert body["mode"] == "real" and body["model"] == config.CLAUDE_MODEL
+
+
+def test_admin_refresh_and_alerts_endpoints(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ingest import nws
+    monkeypatch.setattr(nws, "fetch_active", lambda: [])
+    r = api.post("/api/admin/refresh")
+    assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["hubs_scored"] == 12
+    assert api.get("/api/alerts").json() == {"alerts": []}
+
+
+def test_admin_refresh_nws_failure_is_502(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ingest import nws
+
+    def down() -> list:
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(nws, "fetch_active", down)
+    r = api.post("/api/admin/refresh")
+    assert r.status_code == 502 and "NWS ingest failed" in r.json()["detail"]

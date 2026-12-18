@@ -97,6 +97,24 @@ class CompareHubsInput(BaseModel):
     hazards: list[HazardGroup] | None = Field(None, description="hazard groups to focus on; omit for all")
 
 
+class ActiveAlert(BaseModel):
+    event: str
+    severity: str = Field(description="NWS severity: Extreme, Severe, Moderate, Minor or Unknown")
+    group: HazardGroup | None = Field(description="hazard group it escalates; null = not mapped, does not change the score")
+    expires: str | None
+
+
+class CurrentExposure(BaseModel):
+    """Today's operational exposure: the baseline (NRI) escalated by active NWS alerts in the hub's county."""
+    hub_id: str
+    baseline_composite: float | None = Field(description="long-term NRI composite (investment priority)")
+    current_composite: float | None = Field(description="baseline escalated by active alerts (today's operational exposure)")
+    current_band: Literal["Low", "Medium", "High", "Extreme"] | None
+    escalated_groups: list[HazardGroup] = Field(description="groups whose current score is above baseline")
+    alerts: list[ActiveAlert] = Field(description="active NWS alerts in the hub's county")
+    alerts_fetched_at: str | None = Field(description="when the active alert set was last refreshed; null = never")
+
+
 class CompareHubsOutput(BaseModel):
     source: str
     focus: list[HazardGroup]
@@ -104,6 +122,7 @@ class CompareHubsOutput(BaseModel):
         description="per hub, in the order requested. `hazards` holds only the focus groups; composite, "
         "dominant_hazard and caveats still cover all groups."
     )
+    current: list[CurrentExposure] = Field(description="per hub, same order: baseline vs current composite and alerts")
 
 
 class GetHubRiskInput(BaseModel):
@@ -113,7 +132,19 @@ class GetHubRiskInput(BaseModel):
 class GetHubRiskOutput(BaseModel):
     source: str
     hub: Hub
-    risk: HubRisk = Field(description="full breakdown, all hazard groups")
+    risk: HubRisk
+    current: CurrentExposure = Field(description="full breakdown, all hazard groups")
+
+
+class GetActiveAlertsInput(BaseModel):
+    region: Region | None = Field(None, description="US Census region; omit for all hubs")
+
+
+class GetActiveAlertsOutput(BaseModel):
+    source: str
+    alerts_fetched_at: str | None = Field(description="when the active alert set was last refreshed; null = never")
+    hubs_checked: int
+    hubs_with_alerts: list[CurrentExposure] = Field(description="only hubs with at least one active alert in their county")
 
 
 # --- agent output (structured output schema for the final turn) ---

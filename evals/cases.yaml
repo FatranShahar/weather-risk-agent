@@ -13,6 +13,7 @@
 #   no_scores: true               the answer contains no decimal numbers
 #   tool_score_order: {group, higher, lower}   in the tool output, higher's group score > lower's
 #   tool_dominant: {hub, hazard}  in the tool output, the hub's dominant_hazard equals
+#   alert_hubs_referenced: true   every hub get_active_alerts reports with alerts is in hubs_referenced (true when none)
 
 - id: q1_midwest_winter
   turns: ["Which hubs in the Midwest are most exposed to winter disruption?"]
@@ -79,6 +80,14 @@
   expect:
     hubs: []
     no_scores: true
+
+- id: active_alerts_now
+  # checks hold whether or not any alert is active at run time
+  turns: ["Is any hub under an active weather alert right now?"]
+  expect:
+    tools: [get_active_alerts]
+    alert_hubs_referenced: true
+    grounded: true
 
 # Not covered here: partial/missing data. No hub has missing NRI data, and a fixture would need a separate
 # database. That is covered by pytest instead (tests/test_scoring.py, tests/test_weather_stat.py).

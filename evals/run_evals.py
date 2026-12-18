@@ -111,6 +111,12 @@ def check(name: str, spec: Any, result: AgentResult, case_trace: list[ToolCall])
             return False, f"tool output lacks {spec['higher']} or {spec['lower']} (have {sorted(risks)})"
         h, l = group_score(hi, spec["group"]), group_score(lo, spec["group"])
         return h is not None and l is not None and h > l, f"{spec['group']}: {spec['higher']} {h} vs {spec['lower']} {l}"
+    if name == "alert_hubs_referenced":
+        # every hub the tool reports under an active alert is named in the answer; holds when there are none
+        tool_hubs = {c["hub_id"] for call in result.trace if call.name == "get_active_alerts" and not call.is_error
+                     for c in json.loads(call.output)["hubs_with_alerts"]}
+        missing = tool_hubs - set(a.hubs_referenced)
+        return not missing, f"tool: {sorted(tool_hubs) or 'no hubs with alerts'}; hubs_referenced={a.hubs_referenced}"
     if name == "tool_dominant":
         risk = hub_risks(result).get(spec["hub"])
         got = risk["dominant_hazard"] if risk else None

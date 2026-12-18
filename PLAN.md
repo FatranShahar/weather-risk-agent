@@ -27,7 +27,7 @@ Logistics company with regional distribution hubs across the US. Analysts choose
 |---|---|---|---|
 | FEMA National Risk Index v1.20 (county CSV) | Hazard annualized frequency per county → score | Yes | One-time seed |
 | Open-Meteo Archive API | Daily snowfall_sum + temperature_2m_min (reanalysis model data, not station observations) for `get_weather_stat` | Yes | On demand on cache miss + CLI prefetch |
-| NWS api.weather.gov alerts | Current alert level, alert bonus | If time | Daily / on demand |
+| NWS api.weather.gov alerts | Active alerts per county → current (operational) score layer | Bonus | Scheduled refresh (APScheduler, default daily) + POST /api/admin/refresh |
 | OpenFEMA Disaster Declarations v2 | Empirical history | No (Next steps) | — |
 
 Notes: NWS requires a `User-Agent` header. FIPS is stored as a 5-char string (leading zero). Verify NRI column names against the v1.20 data dictionary.
@@ -59,6 +59,13 @@ completeness = available_groups / total_groups
 - Open-Meteo does **not** feed the score. It is evidence/statistics only, so all groups use one consistent method.
 - Weather stats: snow day = daily `snowfall_sum` > 0 cm; freeze day = daily `temperature_2m_min` < 0 °C (thresholds in config). Days are local to the hub (`timezone=auto`), at the hub's lat/lon. Missing days are excluded from the denominator and reported, never counted as 0. Future years are rejected; the current year is flagged `partial_year` (period ends yesterday). Value = numerator / denominator in %, rounded to 1 decimal.
 
+## Two-layer score (bonus)
+- **Baseline** = the NRI score above, unchanged. `rank_hubs` ranks by baseline: investment decisions are long-term and must not swing with today's weather.
+- **Current** = baseline escalated by active NWS alerts. Per group: `current_g = max(baseline_g, severity_floor)` for each active alert in the hub's county whose event maps to that group (config dict; unmapped events are stored but ignored). Floors (config, uncalibrated): Extreme 100, Severe 90, Moderate 75, Minor 60. `current_composite = max(current_g)`. No alerts → current = baseline.
+- **Bands** on current_composite: Low < 40 ≤ Medium < 70 ≤ High < 90 ≤ Extreme.
+- **Refresh** (in-process APScheduler every REFRESH_INTERVAL_MINUTES, default 1440, plus POST /api/admin/refresh): NWS ingest (replace the active set; county = geocode.SAME minus its first digit) → both scores per hub → snapshot into hub_scores → a band change writes a row to `alerts` and POSTs to ALERT_WEBHOOK_URL if set (failure logged, never fatal) → refresh_runs row. GET /api/alerts lists them.
+- get_hub_risk and compare_hubs return baseline_composite, current_composite and the active alerts behind any escalation (event, severity, expires).
+
 ## Architecture
 ```
 External APIs ──> ingest (CLI / scheduled) ──> SQLite
@@ -83,8 +90,9 @@ Sources are flat/tabular, queries are FIPS joins and aggregates, single user, ze
 hubs(hub_id, name, city, state, county_fips, county_name, lat, lon, region, criticality)
 nri_county(county_fips, state, county_name, nri_ver, area_sq_mi, hazard_code, afreq, rating, status, pctl)   -- long format
 daily_weather(hub_id, date, snowfall_cm, tmin_c, fetched_at)           -- Open-Meteo cache; NULL = missing
-nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)
-hub_scores(hub_id, computed_at, composite, dominant_hazard, completeness, components_json)
+nws_alerts(id, county_fips, event, severity, onset, expires, fetched_at, raw_json)  -- PK (id, county_fips): one alert covers many counties; replaced on each refresh
+hub_scores(hub_id, computed_at, baseline_composite, current_composite, current_band, dominant_hazard, completeness, components_json)
+alerts(id, hub_id, created_at, old_band, new_band, baseline_composite, current_composite, reason_json, webhook_status)
 refresh_runs(source, started_at, finished_at, status, rows)
 ```
 
@@ -129,7 +137,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 7. Evals runner.
 8. Frontend wired to `/chat`: example questions (Q1–Q4), New chat, full history per request, structured details per answer (question type, hubs, tools, assumptions, caveats); `GET /api/health` so the header shows real/mock + model; `run.ps1`.
 9. README + ARCHITECTURE.md + session export.
-10. If time: NWS alerts + scheduled refresh + score-change alert → deploy.
+10. Bonus: NWS alerts ingest + two-layer score (baseline / current) + scheduled refresh + band-change alert (table + webhook). Deploy if time.
 
 ## Eval set (`evals/cases.yaml`)
 - Deterministic (no LLM): scoring math, percentile, max/argmax, ties, missing group → completeness < 1 and not 0.

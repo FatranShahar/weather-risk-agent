@@ -28,11 +28,16 @@ It also supports follow-ups ("And what about Chicago specifically?").
   - A snow day has daily snowfall > 0 cm; a freezing day has a minimum temperature < 0 °C.
   - Missing days are excluded from the denominator and reported.
 - **Missing data is never 0.** A missing hazard group is excluded, completeness drops below 1, and the composite is reported as a lower bound.
+- **Two score layers.** The NRI score above is the **baseline**: long-term exposure, the investment priority. A **current** score is the baseline escalated by NWS active alerts in the hub's county: today's operational exposure. Rankings (`rank_hubs`) stay on the baseline, so investment priorities don't swing with today's weather.
+  - Alerts come from `api.weather.gov/alerts/active` (status "Actual" only). An alert's counties come from its SAME codes (6 digits; the first digit is dropped to get the 5-digit FIPS).
+  - Each NWS event maps to a hazard group through a config dict (e.g. Winter Storm Warning → winter, Flash Flood Warning → flood). Unmapped events (e.g. Rip Current Statement, Heat Advisory) are stored and shown but don't change the score.
+  - The severity floors (Extreme 100, Severe 90, Moderate 75, Minor 60) and the event map are **uncalibrated** judgement calls in `config.py`.
 - **Licensing:** the free Open-Meteo API is for non-commercial use, so production use needs a licensing check. FEMA NRI data is used here, but this product is not endorsed by FEMA.
 
 ## Architecture
 
-React chat client → FastAPI (`POST /api/chat`, `GET /api/health`) → ChatService → ChatClient. The client is either the real Claude tool-use loop or a deterministic mock, chosen by whether `ANTHROPIC_API_KEY` is set. Five tools read SQLite and call pure scoring functions.
+React chat client → FastAPI (`POST /api/chat`, `GET /api/health`) → ChatService → ChatClient. The client is either the real Claude tool-use loop or a deterministic mock, chosen by whether `ANTHROPIC_API_KEY` is set. Six tools read SQLite and call pure scoring functions.
+- An in-process scheduler (APScheduler) refreshes NWS alerts, snapshots both scores per hub and records band changes as alerts (table + optional webhook). `POST /api/admin/refresh` runs it on demand; `GET /api/alerts` lists the band-change alerts.
 - The LLM only chooses tools and writes the answer; every number comes from a tool result.
 - The final answer is JSON constrained by a schema (`output_config.format` = the `AgentAnswer` Pydantic model) and validated again on the server.
 - External APIs are called only by the ingest code.
@@ -58,16 +63,27 @@ composite = max(groups)        dominant_hazard = argmax(groups)        completen
 
 Scores are floored to 1 decimal in tool output, so a 99.97 never shows as 100.
 
+**Current layer (operational exposure):**
+
+```
+current_g         = max(baseline_g, floor(severity))   for each active, unexpired alert mapped to group g
+floor(severity)   = Extreme 100 · Severe 90 · Moderate 75 · Minor 60      (config, uncalibrated)
+current_composite = max(current_g)                     no alerts → current = baseline
+band              = Low < 40 ≤ Medium < 70 ≤ High < 90 ≤ Extreme
+```
+
+- An alert can only raise a group, never lower it: a hub already at the 99th percentile for floods is not changed by a Minor flood advisory.
+- Ranking stays on the baseline. The current composite and the alerts behind any escalation are returned by `get_hub_risk`, `compare_hubs` and `get_active_alerts`.
+
 ## Out of scope
 
 - Voice.
 - Site selection for new hubs.
-- Short-term forecasts and day-to-day operations.
+- Short-term forecasts and day-to-day operations. The current layer uses alerts already issued, not forecasts, and gives no operational advice.
 - Operational precautions or document retrieval (RAG).
 - Using hub criticality in the score: it is stored but not scored.
 - Authentication and weight calibration.
 - OpenFEMA disaster history.
-- The bonus score-change alert: tables exist, but no scheduler, NWS ingest or alerting was built.
 
 The agent answers out-of-scope questions with `question_type: out_of_scope` and says what it can do instead.
 
@@ -76,13 +92,15 @@ The agent answers out-of-scope questions with `question_type: out_of_scope` and 
 - **The server is stateless.** The client sends the full conversation as plain text on every request, and earlier tool results are not kept. A follow-up answer can quote a number from an earlier answer (e.g. a score from the previous ranking), and the server can't check at runtime that it came from a tool. The eval can: its grounding check compares every decimal in an answer with the tool results of all turns in the conversation. Next step: a server-side session that stores tool results across turns, so runtime grounding and follow-ups don't need to re-call tools.
 - **The model sometimes re-calls a tool with identical arguments.** This is model-level behaviour: there is no payload bug, and turning off structured output doesn't remove it. The server ends it deterministically: a repeated call is not re-executed, and the next request allows no tools, so the model must answer. A cap of 6 tool rounds remains as a backstop.
 - **Live answers vary between runs.** Tool choice and wording can change; the numbers come from tools. See Evals.
+- **The current-score floors and the event map are uncalibrated.** They are reasonable defaults, not fitted to the company's disruption history. A county-wide alert is applied to the whole county, even when it covers only part of it.
+- **`POST /api/admin/refresh` has no authentication.** Fine for a local demo; it must be protected before deploy.
 - **County-level data.** A hub's exposure is its whole county's, and large counties (e.g. San Bernardino for the Inland Empire hub) average over very different terrain.
 
 ## Next steps
 
 - Calibrate the score against the company's own downtime and cost data. The current score is uncalibrated exposure.
 - Add a server-side conversation session that keeps tool results across turns (runtime grounding, fewer repeated tool calls).
-- Add the bonus: NWS active alerts ingest, a scheduled score refresh, and an alert when a hub's score changes.
+- Calibrate the current-score floors against past alerts and actual hub downtime; use the alert's polygon instead of whole counties.
 - Deploy to a URL, with the database built at startup or baked into the image.
 - Add an OpenFEMA disaster-declaration layer as empirical evidence next to the modelled frequencies.
 - Add a `score_location(county_fips)` tool for candidate sites, and tract-level NRI instead of county level.
@@ -99,7 +117,11 @@ cd server; uv sync; cd ..
 npm install --prefix client
 ```
 
-`.env` is read from the repo root and is gitignored. `NWS_CONTACT` is used only by `scripts/smoke_test.py` (the NWS User-Agent).
+`.env` is read from the repo root and is gitignored. Settings:
+- `ANTHROPIC_API_KEY`: empty = mock mode.
+- `NWS_CONTACT`: a contact email for the NWS User-Agent header (NWS asks for one). Used by the alerts refresh and `scripts/smoke_test.py`.
+- `REFRESH_INTERVAL_MINUTES`: how often the server refreshes alerts and scores (default 1440 = daily; the first run is at startup).
+- `ALERT_WEBHOOK_URL`: optional. When set, each band-change alert is also POSTed there as JSON. A failed POST is logged and never stops the refresh.
 
 Build the database (`data/app.db`, gitignored), once:
 
@@ -129,20 +151,31 @@ Open http://localhost:5173. The header shows which client answers:
 
 The server log also states the mode at startup. `GET http://localhost:5080/api/health` returns `{mode, model, nri_version, hubs}`.
 
+Alerts and the current score:
+
+```powershell
+cd server; uv run python -m app.ingest refresh; cd ..      # one refresh from the CLI: NWS alerts, both scores, band changes
+Invoke-RestMethod -Method Post http://localhost:5080/api/admin/refresh   # same, on the running server
+Invoke-RestMethod http://localhost:5080/api/alerts                       # band-change alerts, newest first
+```
+
+The running server also refreshes on startup and then every `REFRESH_INTERVAL_MINUTES`. Each run logs a row in `refresh_runs`. If NWS is unreachable, the run is logged as an error and no snapshot is written.
+
 Tests and checks:
 
 ```powershell
-cd server; uv run pytest; cd ..                     # 82 tests, no network, no LLM
+cd server; uv run pytest; cd ..                     # 113 tests, no network, no LLM
 uv run --project server python scripts/smoke_test.py # external APIs reachable with the expected fields
 ```
 
 ## Evals
 
-`evals/cases.yaml` holds 8 cases:
+`evals/cases.yaml` holds 9 cases:
 - the 4 acceptance questions;
 - 2 follow-ups ("And what about Chicago specifically?" after Q1, freezing days after Q3);
 - an out-of-scope question ("Where should I build a new hub?");
-- an unknown hub ("What's the risk for the Boise hub?").
+- an unknown hub ("What's the risk for the Boise hub?");
+- active alerts ("Is any hub under an active weather alert right now?"). Its checks don't depend on alerts existing: it must call `get_active_alerts`, every hub the tool reports must be in the answer's hubs (true when there are none), and every decimal must be grounded.
 
 Each case declares its checks:
 - question type;
@@ -162,7 +195,7 @@ uv run --project server python evals/run_evals.py --mode live --case q4_dallas_w
 
 The runner prints a pass/fail table per case and check, exits non-zero on any failure, and writes `evals/results/<mode>_<timestamp>.json` with each turn's answer and full tool trace. Live results are committed; mock results are regenerated on every run.
 
-Latest results (2026-12-18): **mock 8/8 cases, 30/30 checks; live (`claude-sonnet-5-5`) 8/8 cases, 30/30 checks** (`evals/results/live_20261218_192606.json`). Earlier live runs, all committed, show the run-to-run variance and the fixes that followed:
+Latest results (2026-12-18): **mock 9/9 cases, 33/33 checks; live (`claude-sonnet-5-5`) 9/9 cases, 33/33 checks** (`evals/results/live_20261218_222809.json`). Earlier live runs, all committed, show the run-to-run variance and the fixes that followed:
 - a Q4 tool-call loop that hit the round cap (fixed by the loop guard and forced final answer);
 - a follow-up that quoted a number from the previous turn (handled by cross-turn grounding).
 

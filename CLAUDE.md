@@ -17,16 +17,17 @@ Weather Risk Intelligence Agent. React + Vite + TS client, Python FastAPI server
 server/                       Python 3.13, FastAPI (port 5080), managed with uv
   pyproject.toml
   src/app/
-    main.py                   wiring, CORS, error handlers, GET /api/health, POST /api/chat, startup mode log
+    main.py                   wiring, CORS, error handlers, routes, refresh scheduler, startup mode log
+    refresh.py                NWS ingest + both scores per hub + hub_scores snapshot + band-change alert (table, webhook)
     config.py                 settings from env (model, max_tokens, max_tool_rounds, db path)
     models.py                 ALL Pydantic models: domain, tool I/O, AgentAnswer, chat DTOs
     db.py                     sqlite3 connection + schema creation
-    scoring.py                pure functions, no I/O: percentiles, hazard groups, composite
-    ingest/                   nri.py, open_meteo.py, nws.py; __main__.py = CLI
+    scoring.py                pure functions, no I/O: percentiles, hazard groups, composite, current score, bands
+    ingest/                   nri.py, open_meteo.py, nws.py (active alerts); __main__.py = CLI
     tools/
       base.py                 Tool protocol: name, description, input model, run()
       registry.py             tools by name; validates input; errors -> is_error
-      <one module per tool>   list_hubs, rank_hubs, compare_hubs, get_hub_risk, get_weather_stat
+      <one module per tool>   list_hubs, rank_hubs, compare_hubs, get_hub_risk, get_weather_stat, get_active_alerts
     chat/
       service.py              request validation, delegates to ChatClient
       client.py               ChatClient protocol (the mock/real abstraction)
@@ -65,7 +66,7 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 - **Mock/real switch:** chosen once in `main.py` by whether `ANTHROPIC_API_KEY` is set. Nothing else branches on mode. The startup log states the mode.
 - **Tools:** adding a tool = one module in `app/tools/` + one registry line. Both clients get tools from the registry.
 - **Tool loop:** echo assistant content back unchanged; one `tool_result` per `tool_use` in a single user message; tool failures go back with `is_error: true`; loop capped by `max_tool_rounds`.
-- **Config:** env vars `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `CLAUDE_MAX_TOKENS` (4096), `CLAUDE_MAX_TOOL_ROUNDS`, `DB_PATH`. Never hardcode or commit API keys. `.env` is gitignored.
+- **Config:** env vars `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `CLAUDE_MAX_TOKENS` (4096), `CLAUDE_MAX_TOOL_ROUNDS`, `DB_PATH`, `NWS_CONTACT`, `REFRESH_INTERVAL_MINUTES` (1440), `ALERT_WEBHOOK_URL`. Never hardcode or commit API keys. `.env` is gitignored.
 - **Errors:** validation -> 400, upstream LLM/API -> 502, unhandled -> 500; body always `{"detail": "..."}`.
 - **Data:** county FIPS is always a 5-char string. NWS requests send a `User-Agent` header.
 - **Style:** type hints everywhere, Pydantic v2, small functions, stdlib `sqlite3` (no ORM), no agent frameworks (no LangChain etc.).
@@ -82,12 +83,17 @@ PLAN.md  DECISIONS.md  README.md  run.ps1
 
 `GET /api/health` -> `{"mode": "real"|"mock", "model": "<id>"|null, "nri_version": "...", "hubs": 12}` (the UI header shows mode + model)
 
+`GET /api/alerts?limit=50` -> `{"alerts": [...]}` (band-change alerts, newest first)
+
+`POST /api/admin/refresh` -> refresh summary; 502 `{"detail": ...}` if NWS fails (no auth: local demo only)
+
 ## Commands
 
 ```powershell
 ./run.ps1                                            # server + client
 cd server; uv run uvicorn app.main:app --reload --port 5080
 cd server; uv run python -m app.ingest nri           # then: open_meteo --year 2025
+cd server; uv run python -m app.ingest refresh       # NWS alerts + score snapshot + band-change alerts
 cd server; uv run pytest
 uv run --project server python evals/run_evals.py    # from repo root
 uv run --project server python scripts/smoke_test.py

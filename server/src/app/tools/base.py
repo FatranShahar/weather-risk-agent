@@ -1,13 +1,14 @@
 """Tool protocol, structured tool error, and the hub lookups the NRI tools share."""
 
 import sqlite3
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from pydantic import BaseModel
 
 from app import config, db
-from app.models import Hub, HubRisk
-from app.scoring import hub_risk
+from app.models import ActiveAlert, CurrentExposure, Hub, HubRisk
+from app.scoring import band, current_composite, current_group_scores, hub_risk
 
 
 class Tool(Protocol):
@@ -62,3 +63,40 @@ def resolve_hub(conn: sqlite3.Connection, ref: str) -> Hub:
 def risk(conn: sqlite3.Connection, hub: Hub) -> HubRisk:
     nri = {r["hazard_code"]: (r["afreq"], r["pctl"], r["rating"], r["status"]) for r in db.fetch_nri(conn, hub.county_fips)}
     return hub_risk(hub, nri, config.DOMINANT_TIE_ORDER)
+
+
+def active_alerts(conn: sqlite3.Connection, county_fips: str, now: datetime | None = None) -> list[ActiveAlert]:
+    """Stored active alerts for a county that have not expired yet (the set may be hours old)."""
+    now = now or datetime.now(UTC)
+    out, seen = [], set()
+    for r in conn.execute("SELECT event, severity, expires FROM nws_alerts WHERE county_fips = ? ORDER BY event",
+                          (county_fips,)):
+        if r["expires"] and datetime.fromisoformat(r["expires"]) <= now:
+            continue
+        key = (r["event"], r["severity"], r["expires"])
+        if key not in seen:
+            seen.add(key)
+            out.append(ActiveAlert(event=r["event"], severity=r["severity"], expires=r["expires"],
+                                   group=config.NWS_EVENT_GROUP.get(r["event"])))  # type: ignore[arg-type]
+    return out
+
+
+def alerts_fetched_at(conn: sqlite3.Connection) -> str | None:
+    """When the active set was last refreshed: newest nws refresh run (the set can be empty)."""
+    row = conn.execute("SELECT max(finished_at) FROM refresh_runs WHERE source = 'refresh' AND status = 'ok'").fetchone()
+    return row[0]
+
+
+def current(conn: sqlite3.Connection, hub: Hub, r: HubRisk, now: datetime | None = None) -> CurrentExposure:
+    """Baseline group scores escalated by the hub county's active alerts (scoring.current_group_scores).
+    `r` must hold all hazard groups (the untrimmed risk)."""
+    alerts = active_alerts(conn, hub.county_fips, now)
+    baseline = {h.group: h.score for h in r.hazards}
+    cur = current_group_scores(baseline, [(a.group, a.severity) for a in alerts], config.SEVERITY_FLOORS)
+    comp = current_composite(cur)
+    return CurrentExposure(
+        hub_id=hub.hub_id, baseline_composite=r.composite, current_composite=comp,
+        current_band=band(comp, config.BAND_LIMITS, config.BAND_TOP),  # type: ignore[arg-type]
+        escalated_groups=[g for g in baseline if (cur[g] or 0) > (baseline[g] or 0)],
+        alerts=alerts, alerts_fetched_at=alerts_fetched_at(conn),
+    )

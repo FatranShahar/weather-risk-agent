@@ -66,6 +66,8 @@ def route(s: _Session, user_turns: list[str]) -> AgentAnswer:
     q = question.casefold()
     if any(k in q for k in OUT_OF_SCOPE):
         return _out_of_scope()
+    if "alert" in q:
+        return _alerts(s, next((r for r in REGIONS if r.casefold() in q), None))
     metric = next((m for m, words in STAT_METRICS.items() if any(w in q for w in words)), None)
     if metric and "day" in q:
         return _stat(s, user_turns, metric)
@@ -206,3 +208,19 @@ def _out_of_scope() -> AgentAnswer:
                 "explain the exposure of existing hubs, for example by region or hazard."),
         question_type="out_of_scope", hubs_referenced=[], tools_used=[], assumptions=[],
         caveats=["Site selection and forecasts are out of scope."])
+
+
+def _alerts(s: _Session, region: str | None) -> AgentAnswer:
+    out = s.call("get_active_alerts", {"region": region} if region else {})
+    hubs = out["hubs_with_alerts"]
+    when = out["alerts_fetched_at"] or "never (no refresh has run yet)"
+    if not hubs:
+        answer = f"No hub has an active NWS alert in its county ({out['hubs_checked']} hubs checked; alerts refreshed: {when})."
+    else:
+        lines = [f"- {c['hub_id']}: " + "; ".join(f"{a['event']} ({a['severity']})" for a in c["alerts"])
+                 + f". Current composite {c['current_composite']} vs baseline {c['baseline_composite']}." for c in hubs]
+        answer = f"{len(hubs)} of {out['hubs_checked']} hubs have active NWS alerts (refreshed: {when}):\n" + "\n".join(lines)
+    return AgentAnswer(answer=answer, question_type="explain", hubs_referenced=[c["hub_id"] for c in hubs], tools_used=[],
+                       assumptions=["Current = baseline escalated by active NWS alerts in the hub's county; baseline is the "
+                                    "investment priority, current is today's operational exposure."],
+                       caveats=["Escalation floors by alert severity are uncalibrated judgement values."])

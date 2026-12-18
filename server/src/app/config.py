@@ -28,3 +28,28 @@ NRI_SOURCE_URL = (
     "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload/"
     "NRI_Table_Counties/NRI_Table_Counties.zip"
 )
+
+# --- current (operational) score layer: NWS active alerts, scheduled refresh, band-change alerts ---
+NWS_ALERTS_URL = "https://api.weather.gov/alerts/active"
+NWS_CONTACT = os.environ.get("NWS_CONTACT", "").strip()  # NWS asks for a contact in the User-Agent
+NWS_USER_AGENT = f"weather-risk-agent ({NWS_CONTACT})" if NWS_CONTACT else "weather-risk-agent"
+REFRESH_INTERVAL_MINUTES = int(os.environ.get("REFRESH_INTERVAL_MINUTES") or 1440)
+ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
+# current_g = max(baseline_g, floor of the most severe active alert mapped to g). Uncalibrated judgement values.
+SEVERITY_FLOORS = {"Extreme": 100.0, "Severe": 90.0, "Moderate": 75.0, "Minor": 60.0}  # "Unknown" -> no floor
+# bands on current_composite: Low < 40 <= Medium < 70 <= High < 90 <= Extreme
+BAND_LIMITS = (("Low", 40.0), ("Medium", 70.0), ("High", 90.0))
+BAND_TOP = "Extreme"
+# NWS event name -> hazard group. Unmapped events are stored and shown, but don't change the score.
+NWS_EVENT_GROUP = {
+    **dict.fromkeys(["Winter Storm Warning", "Winter Storm Watch", "Winter Weather Advisory", "Blizzard Warning",
+                     "Ice Storm Warning", "Freezing Rain Advisory", "Lake Effect Snow Warning", "Extreme Cold Warning",
+                     "Extreme Cold Watch", "Cold Weather Advisory", "Wind Chill Warning", "Wind Chill Watch",
+                     "Wind Chill Advisory"], "winter"),
+    **dict.fromkeys(["Hurricane Warning", "Hurricane Watch", "Tropical Storm Warning", "Tropical Storm Watch",
+                     "Storm Surge Warning", "Storm Surge Watch", "Extreme Wind Warning"], "hurricane"),
+    **dict.fromkeys(["Flood Warning", "Flood Watch", "Flood Advisory", "Flash Flood Warning", "Flash Flood Watch",
+                     "Coastal Flood Warning", "Coastal Flood Watch", "Coastal Flood Advisory",
+                     "Lakeshore Flood Warning", "Lakeshore Flood Watch", "Lakeshore Flood Advisory"], "flood"),
+    **dict.fromkeys(["Tornado Warning", "Tornado Watch"], "tornado"),
+}

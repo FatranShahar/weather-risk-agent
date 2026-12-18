@@ -116,3 +116,33 @@ def day_share(values: Sequence[float | None], is_event: Callable[[float], bool])
 def pct1(numerator: int, denominator: int) -> float | None:
     """Share in percent, rounded to 1 decimal (43/365 -> 11.8). None when there is no data."""
     return round(100 * numerator / denominator, 1) if denominator else None
+
+
+# --- current (operational) layer: baseline escalated by active NWS alerts ---
+
+def current_group_scores(
+    baseline: Mapping[HazardGroup, float | None],
+    alerts: Sequence[tuple[HazardGroup | None, str]],
+    floors: Mapping[str, float],
+) -> dict[HazardGroup, float | None]:
+    """current_g = max(baseline_g, floor of each active alert mapped to g). Unmapped events (group None) and
+    severities without a floor change nothing. A missing baseline group with an alert takes the alert's floor."""
+    out = dict(baseline)
+    for group, severity in alerts:
+        floor = floors.get(severity)
+        if group is None or floor is None:
+            continue
+        out[group] = floor if out.get(group) is None else max(out[group], floor)  # type: ignore[type-var]
+    return out
+
+
+def current_composite(scores: Mapping[HazardGroup, float | None]) -> float | None:
+    available = [s for s in scores.values() if s is not None]
+    return max(available) if available else None
+
+
+def band(score: float | None, limits: Sequence[tuple[str, float]], top: str) -> str | None:
+    """Low < 40 <= Medium < 70 <= High < 90 <= Extreme (limits from config)."""
+    if score is None:
+        return None
+    return next((name for name, upper in limits if score < upper), top)

@@ -66,7 +66,7 @@ def test_registry_unknown_tool_is_error(conn: sqlite3.Connection) -> None:
 
 def test_registry_definitions_use_pydantic_schemas() -> None:
     defs = {d["name"]: d for d in registry.definitions()}
-    assert set(defs) == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk", "get_weather_stat"}
+    assert set(defs) == {"list_hubs", "rank_hubs", "compare_hubs", "get_hub_risk", "get_weather_stat", "get_active_alerts"}
     assert defs["rank_hubs"]["input_schema"] == RankHubsInput.model_json_schema()
 
 

@@ -100,6 +100,7 @@ def short(v: Any) -> str:
     return s if len(s) <= 60 else s[:57] + "..."
 
 
+refresh_runs_ok = db.execute("SELECT count(*) FROM refresh_runs WHERE source = 'refresh' AND status = 'ok'").fetchone()[0] if "refresh_runs" in tables else 0
 samples = {t: [[short(v) for v in tuple(r)] for r in db.execute(f"SELECT * FROM {t} LIMIT 3")] for t in tables}
 status_counts = [list(r) for r in db.execute(
     "SELECT hazard_code, status, COUNT(*) FROM nri_county GROUP BY hazard_code, status ORDER BY hazard_code, status")]
@@ -163,6 +164,7 @@ examples = {
     "compare_hubs": {"hub_ids": ["MIA", "HOU"], "hazards": ["hurricane", "flood"]},
     "get_hub_risk": {"hub_id": "DAL"},
     "get_weather_stat": {"hub_id": "DEN", "metric": "snow_days_pct", "year": 2025},
+    "get_active_alerts": {},
 }
 conn = sqlite3.connect(config.DB_PATH)
 conn.row_factory = sqlite3.Row
@@ -283,7 +285,11 @@ step_status = {
           commit_of.get("step 9", "pending (this commit)") if len(step9_missing) < 4 else "—",
           "; ".join(step9_missing) or f"README sections: {len(README_REQUIRED)}/{len(README_REQUIRED)}; ARCHITECTURE.md; "
           f"{len(session_cc)} transcript(s) + planning chat in session/"),
-    "10": ("not started", "—", f"server/src/app/ingest/nws.py exists: {nws_module}; nws_alerts rows: {counts.get('nws_alerts')}; refresh_runs rows: {counts.get('refresh_runs')}"),
+    "10": (("done" if nws_module and (ROOT / "server/src/app/refresh.py").exists() else "not started"),
+           commit_of.get("bonus", "pending (this commit)") if nws_module else "—",
+           f"ingest/nws.py: {nws_module}; nws_alerts rows: {counts.get('nws_alerts')}; hub_scores snapshots: "
+           f"{counts.get('hub_scores')}; alerts (band changes): {counts.get('alerts', 0)}; refresh runs: "
+           f"{refresh_runs_ok} ok; deploy: not started"),
 }
 for line in plan_steps:
     num, text = line.split(". ", 1)
@@ -360,8 +366,9 @@ T(["source", "what we use", "refresh method", "provenance"], [
     ["Open-Meteo Archive API", "daily snowfall_sum (cm), temperature_2m_min (°C) at hub lat/lon, timezone=auto",
      "On demand on cache miss + CLI prefetch `python -m app.ingest open_meteo --year 2025`",
      f"daily_weather.fetched_at per row; tool source string: “{open_meteo.SOURCE}”"],
-    ["NWS api.weather.gov alerts", "not used yet", "not implemented (no ingest/nws.py)" if not nws_module else UNV,
-     f"nws_alerts: {counts.get('nws_alerts')} rows; checked only by scripts/smoke_test.py"],
+    ["NWS api.weather.gov alerts", "active alerts per county (geocode.SAME) → current score layer",
+     f"APScheduler every {config.REFRESH_INTERVAL_MINUTES} min + POST /api/admin/refresh + CLI `python -m app.ingest refresh`",
+     f"nws_alerts.fetched_at; refresh_runs (source=refresh); {counts.get('nws_alerts')} active alert-county rows"],
     ["data/hubs.json (mock)", "12 hubs, county FIPS mapped manually", "Loaded on NRI ingest, validated against NRI county names",
      "hand-written, committed"],
 ])
@@ -440,8 +447,8 @@ CHECKS = [  # ((keyword in ASSIGNMENT.md, our label), status, evidence)
     (("chat interface", "Chat interface"), "partial" if template_ui else "done",
      "client/src/App.tsx is the unmodified template (shows reply only)" if template_ui else "App.tsx adapted"),
     (("voice", "Bonus: voice"), "not started", "out of scope in PLAN.md"),
-    (("alert", "Bonus: alert on score change"), "not started",
-     f"hub_scores {counts.get('hub_scores')} rows; no scheduler"),
+    (("alert", "Bonus: alert on score change"), "done" if (ROOT / "server/src/app/refresh.py").exists() else "not started",
+     f"APScheduler refresh + POST /api/admin/refresh; band change -> alerts table (+ webhook); alerts rows: {counts.get('alerts', 0)}"),
     (("API that the chat", "Agent exposed via API"), "done", "POST /api/chat probed: " + ", ".join(str(p[1]) for p in probes)),
     (("JSON schema", "Structured output (JSON schema)"),
      "done" if "output_config=OUTPUT_FORMAT" in claude_src else UNV, "output_config.format = AgentAnswer schema + Pydantic re-validation"),
@@ -498,10 +505,11 @@ gaps = [
      + " (cases passed, oldest first). Live behaviour varies run to run; no partial/missing-data eval case "
        "(covered by pytest only).", "15 min per extra live run"],
 
-    ["9", "Bonus: NWS alerts ingest", f"Not started (no ingest/nws.py; nws_alerts {counts.get('nws_alerts')} rows). PLAN: “If time”.",
-     "1.5–2 h"],
-    ["10", "Bonus: score-change alert + scheduled refresh", f"Not started (hub_scores {counts.get('hub_scores')} rows, "
-     f"refresh_runs {counts.get('refresh_runs')} rows = manual ingest CLI runs, no scheduler).", "1.5–2 h"],
+    (["9", "Bonus: NWS alerts ingest", "Not started.", "1.5–2 h"] if not nws_module else None),
+    (["10", "Bonus: score-change alert + scheduled refresh", "Not started.", "1.5–2 h"]
+     if not (ROOT / "server/src/app/refresh.py").exists() else None),
+    (["10b", "Current-score floors uncalibrated", "Severity floors (Extreme 100 / Severe 90 / Moderate 75 / Minor 60) and the "
+      "event → group map are judgement values; no backtest against outages.", "—"] if nws_module else None),
     ["11", "Bonus: deploy", "Not started; Open-Meteo non-commercial licence noted in README.", "1–2 h"],
     ["12", "Bonus: voice", "Not started; PLAN.md lists Voice under Out of scope.", "— (out of scope)"],
 ]
