@@ -163,3 +163,17 @@ class GetWeatherStatOutput(BaseModel):
     missing_days: int = Field(description="days in the period without data; excluded, never counted as 0")
     threshold: float
     definition: str
+
+
+# --- agent result (answer + tool trace, for the service and the eval runner) ---
+
+class ToolCall(BaseModel):
+    name: str
+    input: dict[str, object]
+    output: str = Field(description="serialized tool result, exactly as sent to the model")
+    is_error: bool
+
+
+class AgentResult(BaseModel):
+    answer: AgentAnswer
+    trace: list[ToolCall]

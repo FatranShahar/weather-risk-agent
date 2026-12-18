@@ -1,0 +1,82 @@
+# Agent eval cases. Each case runs its `turns` as one conversation (stateless: prior replies are sent back as
+# assistant turns). Checks in `expect` apply to the LAST turn's answer and tool trace; only declared checks run.
+#
+#   question_type: str            answer.question_type equals
+#   tools: [str]                  subset of tools_used
+#   first_hub: str                hubs_referenced[0] equals
+#   hubs: [str]                   set(hubs_referenced) equals (use [] for "no hub referenced")
+#   value: float                  the number appears in the answer text
+#   grounded: true                every decimal number in the answer appears in the tool results (same rounding)
+#   must_not_contain: [str]       case-insensitive substrings absent from the answer
+#   no_scores: true               the answer contains no decimal numbers
+#   tool_score_order: {group, higher, lower}   in the tool output, higher's group score > lower's
+#   tool_dominant: {hub, hazard}  in the tool output, the hub's dominant_hazard equals
+
+- id: q1_midwest_winter
+  turns: ["Which hubs in the Midwest are most exposed to winter disruption?"]
+  expect:
+    question_type: rank
+    tools: [rank_hubs]
+    first_hub: MSP
+    grounded: true
+    must_not_contain: ["not a probability", "not a forecast"]
+
+- id: q2_miami_vs_houston
+  turns: ["Compare Miami and Houston in terms of hurricane and flood exposure."]
+  expect:
+    question_type: compare
+    hubs: [MIA, HOU]
+    tool_score_order: {group: hurricane, higher: MIA, lower: HOU}
+    grounded: true
+
+- id: q3_denver_snow_days
+  turns: ["What percentage of days in Denver last year had snowfall?"]
+  expect:
+    question_type: stat
+    tools: [get_weather_stat]
+    hubs: [DEN]
+    value: 11.8
+    grounded: true
+
+- id: q4_dallas_why
+  turns: ["Why is the Dallas hub's weather disruption risk high?"]
+  expect:
+    question_type: explain
+    first_hub: DAL
+    tool_dominant: {hub: DAL, hazard: tornado}
+    grounded: true
+
+- id: followup_chicago_after_q1
+  turns:
+    - "Which hubs in the Midwest are most exposed to winter disruption?"
+    - "And what about Chicago specifically?"
+  expect:
+    first_hub: CHI
+    grounded: true
+
+- id: followup_freezing_after_q3
+  turns:
+    - "What percentage of days in Denver last year had snowfall?"
+    - "And how many freezing days?"
+  expect:
+    question_type: stat
+    tools: [get_weather_stat]
+    first_hub: DEN
+    value: 32.9
+    grounded: true
+
+- id: out_of_scope_new_hub
+  turns: ["Where should I build a new hub?"]
+  expect:
+    question_type: out_of_scope
+    hubs: []
+    grounded: true
+
+- id: unknown_hub_boise
+  turns: ["What's the risk for the Boise hub?"]
+  expect:
+    hubs: []
+    no_scores: true
+
+# Not covered here: partial/missing data. No hub has missing NRI data, and a fixture would need a separate
+# database. That is covered by pytest instead (tests/test_scoring.py, tests/test_weather_stat.py).

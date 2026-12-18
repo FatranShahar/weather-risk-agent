@@ -124,7 +124,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 3. Tools + tests without the LLM.
 4. Agent loop + structured final answer (AgentAnswer) → vertical slice: Q1 end-to-end.
 5. Open-Meteo ingest + `get_weather_stat` → Q3.
-6. Q2, Q4, follow-ups (conversation history per session).
+6. ~~Q2, Q4, follow-ups (conversation history per session).~~ Folded into steps 4, 5 and 7 (tools + loop in 4, follow-ups verified live in 4 and 5, Q2/Q4 live end-to-end in the step 7 eval run).
 7. Evals runner.
 8. Frontend wired to `/chat`.
 9. README + ARCHITECTURE.md + session export.
@@ -141,7 +141,7 @@ Unknown hub / city → tool returns a structured error, and the agent says so. I
 Voice; OpenFEMA; site selection for new hubs; forecasts / short-term operations; precautions / RAG; criticality in the score (stored, not scored); auth; weight calibration.
 
 ## Next steps (README)
-Calibrate with client downtime/cost data; OpenFEMA empirical layer; `score_location(county_fips)` for site candidates; tract-level NRI; forecast layer.
+Calibrate with client downtime/cost data; server-side conversation session that keeps tool results across turns (so follow-ups don't re-call tools); OpenFEMA empirical layer; `score_location(county_fips)` for site candidates; tract-level NRI; forecast layer.
 
 ## Process
 - `DECISIONS.md`: one line per decision (what was proposed, what was chosen, why).

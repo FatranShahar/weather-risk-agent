@@ -10,7 +10,7 @@ import pytest
 
 from app.chat.claude_client import OUTPUT_FORMAT, ClaudeClient
 from app.chat.client import UpstreamError
-from app.models import AgentAnswer, ChatMessage
+from app.models import AgentAnswer, AgentResult, ChatMessage
 
 VALID = AgentAnswer(answer="MSP is most exposed.", question_type="rank", hubs_referenced=["MSP"],
                     tools_used=["made_up"], assumptions=[], caveats=[]).model_dump_json()
@@ -39,7 +39,9 @@ def run(db_path: Path, responses: list[SimpleNamespace]) -> tuple[FakeAnthropic,
     fake = FakeAnthropic(responses)
     client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=3)  # type: ignore[arg-type]
     try:
-        return fake, client.answer([ChatMessage(role="user", content="Which Midwest hubs are most exposed to winter?")])
+        result = client.answer([ChatMessage(role="user", content="Which Midwest hubs are most exposed to winter?")])
+        assert isinstance(result, AgentResult)
+        return fake, result.answer
     except UpstreamError as e:
         return fake, e
 
@@ -98,3 +100,12 @@ def test_system_prompt_injects_dates(today: str, year: str) -> None:
     from app.chat.claude_client import system_prompt
     p = system_prompt(date.fromisoformat(today))
     assert f"Today is {today}" in p and f"calendar year, {year}" in p and "{" not in p.split("## Final")[0]
+
+
+def test_trace_records_calls_and_outputs(db_path: Path) -> None:
+    fake = FakeAnthropic([tool_use("get_hub_risk", {"hub_id": "Boise"}), text(VALID)])
+    client = ClaudeClient(fake, db_path, "claude-sonnet-5-5", 2048, max_tool_rounds=3)  # type: ignore[arg-type]
+    result = client.answer([ChatMessage(role="user", content="Boise?")])
+    (call,) = result.trace
+    assert (call.name, call.input, call.is_error) == ("get_hub_risk", {"hub_id": "Boise"}, True)
+    assert call.output == fake.requests[1]["messages"][-1]["content"][0]["content"]  # exactly what the model saw

@@ -1,8 +1,8 @@
-"""ChatClient protocol: the mock/real abstraction. Both return a validated AgentAnswer."""
+"""ChatClient protocol: the mock/real abstraction. Both return a validated AgentAnswer plus the tool trace."""
 
 from typing import Protocol
 
-from app.models import AgentAnswer, ChatMessage
+from app.models import AgentResult, ChatMessage
 
 
 class UpstreamError(Exception):
@@ -10,4 +10,4 @@ class UpstreamError(Exception):
 
 
 class ChatClient(Protocol):
-    def answer(self, messages: list[ChatMessage]) -> AgentAnswer: ...
+    def answer(self, messages: list[ChatMessage]) -> AgentResult: ...

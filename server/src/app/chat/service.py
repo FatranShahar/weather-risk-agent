@@ -15,5 +15,5 @@ class ChatService:
     def chat(self, request: ChatRequest) -> ChatResponse:
         if request.messages[-1].role != "user":
             raise InvalidChatRequest("The last message must be from the user.")
-        answer = self.client.answer(request.messages)
+        answer = self.client.answer(request.messages).answer
         return ChatResponse(reply=answer.answer, structured=answer)
